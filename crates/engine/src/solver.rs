@@ -70,7 +70,7 @@ impl Turn {
         let hold_ev = &self.hold_ev[rolls_left - 1];
         for (hand, ev) in self.hand_ev[rolls_left].iter_mut().enumerate() {
             let each = rolls().holds_of(hand).iter().map(|&hold| hold_ev[hold]);
-            *ev = each.fold(f64::NEG_INFINITY, f64::max);
+            *ev = largest(each);
         }
     }
 
@@ -106,10 +106,7 @@ fn best_box(values: &StateValues, state: State, hand: usize) -> f64 {
         let (next, gain) = state.after(choice);
         f64::from(gain) + values.get(next)
     };
-    state
-        .choices(dice)
-        .map(worth)
-        .fold(f64::NEG_INFINITY, f64::max)
+    largest(state.choices(dice).map(worth))
 }
 
 impl StateValues {
@@ -139,4 +136,13 @@ impl StateValues {
         }
         values
     }
+}
+
+/// The largest of some expected values, compared plainly: f64::max also looks out for NaN, which
+/// never comes up here, and costs more in WebAssembly.
+fn largest(evs: impl Iterator<Item = f64>) -> f64 {
+    evs.fold(
+        f64::NEG_INFINITY,
+        |best, ev| if ev > best { ev } else { best },
+    )
 }
