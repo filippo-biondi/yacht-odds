@@ -112,3 +112,32 @@ fn best_box(values: &StateValues, state: State, hand: usize) -> f64 {
         .map(worth)
         .fold(f64::NEG_INFINITY, f64::max)
 }
+
+impl StateValues {
+    /// Solves every state, from full cards back to the empty one: each layer of states with as
+    /// many boxes filled needs only the values of the layers after it, and its states, none of
+    /// each other's, are solved at once on all cores.
+    pub fn solve() -> StateValues {
+        let mut values = StateValues::zeros();
+        for states in State::by_filled().into_iter().rev() {
+            let solve = |turn: &mut Turn, state: &State| {
+                turn.solve(&values, *state);
+                turn.ev()
+            };
+            #[cfg(feature = "parallel")]
+            let evs: Vec<f64> = {
+                use rayon::prelude::*;
+                states.par_iter().map_init(Turn::default, solve).collect()
+            };
+            #[cfg(not(feature = "parallel"))]
+            let evs: Vec<f64> = {
+                let mut turn = Turn::default();
+                states.iter().map(|state| solve(&mut turn, state)).collect()
+            };
+            for (state, ev) in states.into_iter().zip(evs) {
+                values.set(state, ev);
+            }
+        }
+        values
+    }
+}

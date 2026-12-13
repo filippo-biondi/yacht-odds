@@ -2,7 +2,7 @@
 //! numbered, so that the solver can keep a value for each.
 
 use crate::scoring::{self, UPPER_BONUS, UPPER_BONUS_THRESHOLD, YACHT_BONUS, YACHT_SCORE};
-use crate::{Category, Choice, Dice, ScoreCard};
+use crate::{Category, Choice, Dice, Face, ScoreCard};
 
 /// A set of boxes, such as those filled on a card: a bit for each, by the box's place.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -17,6 +17,16 @@ impl Boxes {
     #[must_use]
     pub fn with(self, category: Category) -> Boxes {
         Boxes(self.0 | 1 << category.place())
+    }
+
+    /// How many boxes are in the set.
+    pub fn count(self) -> usize {
+        self.0.count_ones() as usize
+    }
+
+    /// Every set of the 13 boxes, from none to all.
+    pub fn every() -> impl Iterator<Item = Boxes> {
+        (0..1 << 13).map(Boxes)
     }
 }
 
@@ -39,23 +49,7 @@ impl State {
         (usize::from(self.filled.0) * 64 + usize::from(self.upper)) * 2
             + usize::from(self.yacht_scored)
     }
-}
 
-impl ScoreCard {
-    /// The card's state.
-    pub fn state(&self) -> State {
-        let filled = Category::all()
-            .filter(|&category| !self.is_open(category))
-            .fold(Boxes::default(), Boxes::with);
-        State {
-            filled,
-            upper: self.upper_sum().min(UPPER_BONUS_THRESHOLD),
-            yacht_scored: self.get(Category::Yacht) == Some(YACHT_SCORE),
-        }
-    }
-}
-
-impl State {
     pub fn is_open(self, category: Category) -> bool {
         !self.filled.contains(category)
     }
@@ -121,5 +115,50 @@ impl State {
             next.yacht_scored = true;
         }
         (next, gain)
+    }
+
+    /// Every state a turn is played in, by how many boxes are filled, 0 to 12: a full card has no
+    /// turn left. The upper subtotal goes up to what the upper boxes filled can hold, five dice of
+    /// their face each, and a Yacht can be scored only once its box is filled.
+    pub fn by_filled() -> Vec<Vec<State>> {
+        let mut layers = vec![Vec::new(); 13];
+        for filled in Boxes::every().filter(|boxes| boxes.count() < 13) {
+            let upper_faces = Face::ALL
+                .into_iter()
+                .filter(|&face| filled.contains(Category::Upper(face)));
+            let most = upper_faces
+                .map(|face| 5 * face.value())
+                .sum::<u16>()
+                .min(UPPER_BONUS_THRESHOLD);
+            let yacht = if filled.contains(Category::Yacht) {
+                vec![false, true]
+            } else {
+                vec![false]
+            };
+            for upper in 0..=most {
+                for &yacht_scored in &yacht {
+                    layers[filled.count()].push(State {
+                        filled,
+                        upper,
+                        yacht_scored,
+                    });
+                }
+            }
+        }
+        layers
+    }
+}
+
+impl ScoreCard {
+    /// The card's state.
+    pub fn state(&self) -> State {
+        let filled = Category::all()
+            .filter(|&category| !self.is_open(category))
+            .fold(Boxes::default(), Boxes::with);
+        State {
+            filled,
+            upper: self.upper_sum().min(UPPER_BONUS_THRESHOLD),
+            yacht_scored: self.get(Category::Yacht) == Some(YACHT_SCORE),
+        }
     }
 }

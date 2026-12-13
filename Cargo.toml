@@ -10,7 +10,12 @@ publish = false
 license = "GPL-3.0-or-later"
 
 [workspace.dependencies]
+rayon = "1"
 serde = { version = "1", features = ["derive"] }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"
+
+# The tests solve the whole game: unoptimized, that takes minutes
+[profile.test]
+opt-level = 3
