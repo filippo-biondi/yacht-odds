@@ -1,0 +1,36 @@
+# Yacht Odds
+
+The dice game Yacht, by the rules of its best-known version, with the odds of
+the game at hand and perfect play: the choices that make the final score
+highest on average.
+
+`crates/engine` is the game in Rust: the rules, the odds and perfect play.
+
+## Build and check
+
+With Nix, the dev shell has the Rust toolchain:
+
+```bash
+nix develop
+cargo test
+```
+
+Without it, [rustup](https://rustup.rs) installs the toolchain that
+`rust-toolchain.toml` names on the first `cargo` command.
+
+Before a change goes for review, its tests, Clippy and formatting should all
+pass:
+
+```bash
+nix flake check
+```
+
+or, without Nix:
+
+```bash
+cargo test && cargo clippy --all-targets -- --deny warnings && cargo fmt --check
+```
+
+## License
+
+[GPL-3.0-or-later](LICENSE).

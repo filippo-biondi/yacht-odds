@@ -1,0 +1,127 @@
+//! The dice: five of them, each showing a face.
+
+use serde::{Deserialize, Serialize};
+
+/// The face a die shows, numbered by its pips.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+pub enum Face {
+    One = 1,
+    Two = 2,
+    Three = 3,
+    Four = 4,
+    Five = 5,
+    Six = 6,
+}
+
+impl Face {
+    /// Every face, by its pips.
+    pub const ALL: [Face; 6] = [
+        Face::One,
+        Face::Two,
+        Face::Three,
+        Face::Four,
+        Face::Five,
+        Face::Six,
+    ];
+
+    /// The pips on the face, which is what it scores.
+    pub fn value(self) -> u16 {
+        self as u16
+    }
+}
+
+/// A number of pips that no face shows.
+#[derive(Debug, PartialEq, Eq)]
+pub struct NotAFace(pub u8);
+
+impl TryFrom<u8> for Face {
+    type Error = NotAFace;
+
+    fn try_from(pips: u8) -> Result<Face, NotAFace> {
+        Face::ALL
+            .into_iter()
+            .find(|face| face.value() == u16::from(pips))
+            .ok_or(NotAFace(pips))
+    }
+}
+
+/// The five dice, in the order they lie on the table: an array of faces, which also knows how
+/// many of each it holds and its longest run, worked out once for every box to read.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(from = "[Face; 5]", into = "[Face; 5]")]
+pub struct Dice {
+    faces: [Face; 5],
+    /// How many dice show each face, in the faces' order.
+    counts: [u16; 6],
+    longest_run: u16,
+    /// The pips of the first face of the longest run.
+    run_start: u16,
+}
+
+impl Dice {
+    pub fn new(faces: [Face; 5]) -> Dice {
+        let mut counts = [0; 6];
+        for face in faces {
+            counts[face.value() as usize - 1] += 1;
+        }
+        let (mut run, mut longest_run, mut run_start) = (0, 0, 0);
+        for (pips, &count) in (1..).zip(&counts) {
+            run = if count > 0 { run + 1 } else { 0 };
+            if run > longest_run {
+                (longest_run, run_start) = (run, pips + 1 - run);
+            }
+        }
+        Dice {
+            faces,
+            counts,
+            longest_run,
+            run_start,
+        }
+    }
+
+    /// How many dice show a face.
+    pub fn count(&self, face: Face) -> u16 {
+        self.counts[face.value() as usize - 1]
+    }
+
+    /// The most faces in a row that the dice show, such as 4 for 2 3 4 5 5: a straight's length.
+    pub fn longest_run(&self) -> u16 {
+        self.longest_run
+    }
+
+    /// Whether a face is in the longest run of faces in a row, as 3 is in 2 3 4 5 5.
+    pub fn in_longest_run(&self, face: Face) -> bool {
+        face.value() >= self.run_start && face.value() < self.run_start + self.longest_run
+    }
+
+    /// The pips of all the dice.
+    pub fn sum(&self) -> u16 {
+        self.iter().map(|face| face.value()).sum()
+    }
+
+    /// Whether all five dice show the same face.
+    pub fn is_yacht(&self) -> bool {
+        self.counts.contains(&5)
+    }
+}
+
+/// The dice read as their faces: `dice[0]`, `dice.iter()`.
+impl std::ops::Deref for Dice {
+    type Target = [Face; 5];
+
+    fn deref(&self) -> &[Face; 5] {
+        &self.faces
+    }
+}
+
+impl From<[Face; 5]> for Dice {
+    fn from(faces: [Face; 5]) -> Dice {
+        Dice::new(faces)
+    }
+}
+
+impl From<Dice> for [Face; 5] {
+    fn from(dice: Dice) -> [Face; 5] {
+        dice.faces
+    }
+}
