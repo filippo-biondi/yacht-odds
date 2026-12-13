@@ -69,7 +69,7 @@ impl ScoreCard {
 
     /// The boxes the dice may go in, and their points, as [`crate::state::State::choices`] gives them.
     pub fn choices(&self, dice: &Dice) -> Vec<Choice> {
-        self.state().choices(dice)
+        self.state().choices(dice).collect()
     }
 
     /// Scores a choice from [`ScoreCard::choices`].

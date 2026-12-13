@@ -61,9 +61,10 @@ impl State {
 
     /// The boxes the dice may go in, and their points: a Joker's at full points in a lower box,
     /// and for zero in another face's upper box.
-    pub fn choices(self, dice: &Dice) -> Vec<Choice> {
+    pub fn choices(self, dice: &Dice) -> impl Iterator<Item = Choice> + '_ {
         let joker = self.is_joker(dice);
-        let choice = |category| Choice {
+        let allowed = self.allowed(dice);
+        let choice = move |category| Choice {
             category,
             points: if joker {
                 scoring::joker_score(category, dice)
@@ -72,29 +73,30 @@ impl State {
             },
             yacht_bonus: joker && self.yacht_scored,
         };
-        self.allowed(dice).into_iter().map(choice).collect()
+        Category::all()
+            .filter(move |&category| allowed.contains(category))
+            .map(choice)
     }
 
     /// The open boxes the dice may go in. A Joker must go in its upper box if open; else in an
     /// open lower box; else in an open upper box.
-    fn allowed(self, dice: &Dice) -> Vec<Category> {
-        let open: Vec<Category> = Category::all()
+    fn allowed(self, dice: &Dice) -> Boxes {
+        let open = Category::all()
             .filter(|&category| self.is_open(category))
-            .collect();
+            .fold(Boxes::default(), Boxes::with);
         if !self.is_joker(dice) {
             return open;
         }
         let upper = Category::Upper(dice[0]);
         if self.is_open(upper) {
-            return vec![upper];
+            return Boxes::default().with(upper);
         }
-        let lower: Vec<Category> = open
-            .iter()
-            .copied()
-            .filter(|category| !category.is_upper())
-            .collect();
+        let lower = Category::LOWER
+            .into_iter()
+            .filter(|&category| open.contains(category))
+            .fold(Boxes::default(), Boxes::with);
         // With no lower box open, every open box is an upper one
-        if lower.is_empty() { open } else { lower }
+        if lower.count() == 0 { open } else { lower }
     }
 
     /// The state a choice leads to, and the points it adds to the card: its own, a Yacht bonus,

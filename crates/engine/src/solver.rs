@@ -108,7 +108,6 @@ fn best_box(values: &StateValues, state: State, hand: usize) -> f64 {
     };
     state
         .choices(dice)
-        .into_iter()
         .map(worth)
         .fold(f64::NEG_INFINITY, f64::max)
 }

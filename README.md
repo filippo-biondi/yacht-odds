@@ -31,6 +31,12 @@ or, without Nix:
 cargo test && cargo clippy --all-targets -- --deny warnings && cargo fmt --check
 ```
 
+To time the solver, a turn and every state:
+
+```bash
+cargo run --release --example bench
+```
+
 ## License
 
 [GPL-3.0-or-later](LICENSE).
