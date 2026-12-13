@@ -31,10 +31,7 @@ pub struct Rolls {
 }
 
 /// The tables, built on first use.
-pub fn rolls() -> &'static Rolls {
-    static ROLLS: LazyLock<Rolls> = LazyLock::new(Rolls::new);
-    &ROLLS
-}
+pub static ROLLS: LazyLock<Rolls> = LazyLock::new(Rolls::new);
 
 impl Rolls {
     fn new() -> Rolls {

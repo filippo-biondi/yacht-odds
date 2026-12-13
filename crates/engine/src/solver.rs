@@ -1,7 +1,8 @@
 //! Perfect play: the choices that make the final score highest on average, valued by the points
 //! still to come.
 
-use crate::rolls::rolls;
+use crate::Dice;
+use crate::rolls::{Outcome, ROLLS, Rolls};
 use crate::state::State;
 
 /// For each state, the points still to come on average from the start of its turn, playing
@@ -38,8 +39,8 @@ pub struct Turn {
 impl Default for Turn {
     fn default() -> Turn {
         Turn {
-            hand_ev: std::array::from_fn(|_| vec![0.0; rolls().hands.len()]),
-            hold_ev: std::array::from_fn(|_| vec![0.0; rolls().holds.len()]),
+            hand_ev: std::array::from_fn(|_| vec![0.0; ROLLS.hands.len()]),
+            hold_ev: std::array::from_fn(|_| vec![0.0; ROLLS.holds.len()]),
             ev: 0.0,
         }
     }
@@ -51,25 +52,26 @@ impl Turn {
     /// hand with rolls left its best hold.
     pub fn solve(&mut self, values: &StateValues, state: State) {
         self.value_hands(values, state, 2);
-        self.ev = average(&self.hand_ev[2], rolls().hold(&[]));
+        self.ev = average(&self.hand_ev[2], ROLLS.outcomes(ROLLS.hold(&[])));
     }
 
     /// Values the hands with these rolls left, after the hands with a roll less.
     fn value_hands(&mut self, values: &StateValues, state: State, rolls_left: usize) {
+        let rolls: &Rolls = &ROLLS;
         if rolls_left == 0 {
-            for (hand, ev) in self.hand_ev[0].iter_mut().enumerate() {
-                *ev = best_box(values, state, hand);
+            for (ev, dice) in self.hand_ev[0].iter_mut().zip(&rolls.hands) {
+                *ev = best_box(values, state, dice);
             }
             return;
         }
         self.value_hands(values, state, rolls_left - 1);
         let outcome_ev = &self.hand_ev[rolls_left - 1];
         for (hold, ev) in self.hold_ev[rolls_left - 1].iter_mut().enumerate() {
-            *ev = average(outcome_ev, hold);
+            *ev = average(outcome_ev, rolls.outcomes(hold));
         }
         let hold_ev = &self.hold_ev[rolls_left - 1];
         for (hand, ev) in self.hand_ev[rolls_left].iter_mut().enumerate() {
-            let each = rolls().holds_of(hand).iter().map(|&hold| hold_ev[hold]);
+            let each = rolls.holds_of(hand).iter().map(|&hold| hold_ev[hold]);
             *ev = largest(each);
         }
     }
@@ -91,17 +93,16 @@ impl Turn {
 }
 
 /// The average expected value of the hands that rolling the dice not held gives.
-fn average(hand_ev: &[f64], hold: usize) -> f64 {
-    let outcomes = rolls().outcomes(hold).iter();
+fn average(hand_ev: &[f64], outcomes: &[Outcome]) -> f64 {
     outcomes
+        .iter()
         .map(|outcome| outcome.chance * hand_ev[outcome.hand])
         .sum()
 }
 
 /// What a hand is worth once the last roll is done: its best box, for its points and the state
 /// it leads to.
-fn best_box(values: &StateValues, state: State, hand: usize) -> f64 {
-    let dice = &rolls().hands[hand];
+fn best_box(values: &StateValues, state: State, dice: &Dice) -> f64 {
     let worth = |choice| {
         let (next, gain) = state.after(choice);
         f64::from(gain) + values.get(next)
