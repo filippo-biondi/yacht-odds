@@ -1,6 +1,6 @@
 use engine::Category::{self, *};
 use engine::Face::{Five, Six};
-use engine::scoring::{score, scoring_dice};
+use engine::scoring::scoring_dice;
 use engine::{Dice, Face};
 
 /// Dice from their pips, in order.
@@ -10,23 +10,23 @@ fn dice(pips: [u8; 5]) -> Dice {
 
 #[test]
 fn scores_each_box() {
-    assert_eq!(score(Upper(Five), &dice([5, 5, 5, 1, 2])), 15);
-    assert_eq!(score(ThreeOfAKind, &dice([4, 4, 4, 1, 3])), 16);
-    assert_eq!(score(FourOfAKind, &dice([4, 4, 4, 1, 3])), 0);
-    assert_eq!(score(FullHouse, &dice([2, 3, 2, 3, 3])), 25);
+    assert_eq!(dice([5, 5, 5, 1, 2]).score(Upper(Five)), 15);
+    assert_eq!(dice([4, 4, 4, 1, 3]).score(ThreeOfAKind), 16);
+    assert_eq!(dice([4, 4, 4, 1, 3]).score(FourOfAKind), 0);
+    assert_eq!(dice([2, 3, 2, 3, 3]).score(FullHouse), 25);
     // Two pairs are no full house
-    assert_eq!(score(FullHouse, &dice([2, 3, 2, 3, 4])), 0);
-    assert_eq!(score(SmallStraight, &dice([3, 4, 1, 2, 2])), 30);
-    assert_eq!(score(SmallStraight, &dice([6, 4, 3, 5, 1])), 30);
-    assert_eq!(score(LargeStraight, &dice([6, 4, 3, 5, 1])), 0);
-    assert_eq!(score(LargeStraight, &dice([6, 4, 3, 5, 2])), 40);
-    assert_eq!(score(Yacht, &dice([6, 6, 6, 6, 6])), 50);
-    assert_eq!(score(Chance, &dice([6, 4, 3, 3, 1])), 17);
+    assert_eq!(dice([2, 3, 2, 3, 4]).score(FullHouse), 0);
+    assert_eq!(dice([3, 4, 1, 2, 2]).score(SmallStraight), 30);
+    assert_eq!(dice([6, 4, 3, 5, 1]).score(SmallStraight), 30);
+    assert_eq!(dice([6, 4, 3, 5, 1]).score(LargeStraight), 0);
+    assert_eq!(dice([6, 4, 3, 5, 2]).score(LargeStraight), 40);
+    assert_eq!(dice([6, 6, 6, 6, 6]).score(Yacht), 50);
+    assert_eq!(dice([6, 4, 3, 3, 1]).score(Chance), 17);
 }
 
 #[test]
 fn a_yacht_is_no_full_house() {
-    assert_eq!(score(FullHouse, &dice([3, 3, 3, 3, 3])), 0);
+    assert_eq!(dice([3, 3, 3, 3, 3]).score(FullHouse), 0);
 }
 
 fn counted(category: Category, pips: [u8; 5]) -> [u8; 5] {

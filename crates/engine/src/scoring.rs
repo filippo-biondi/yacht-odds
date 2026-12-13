@@ -11,8 +11,9 @@ pub const FULL_HOUSE_SCORE: u16 = 25;
 pub const SMALL_STRAIGHT_SCORE: u16 = 30;
 pub const LARGE_STRAIGHT_SCORE: u16 = 40;
 
-/// What the dice score in a box as they are, with no Joker.
-pub fn score(category: Category, dice: &Dice) -> u16 {
+/// What the dice score in a box as they are, with no Joker: worked out when the dice are made, which
+/// [`Dice::score`] keeps.
+pub(crate) fn points(category: Category, dice: &Dice) -> u16 {
     let of_a_kind = |n| Face::ALL.iter().any(|&face| dice.count(face) >= n);
     let exactly = |n| Face::ALL.iter().any(|&face| dice.count(face) == n);
     match category {
@@ -34,7 +35,7 @@ pub fn joker_score(category: Category, dice: &Dice) -> u16 {
         FullHouse => FULL_HOUSE_SCORE,
         SmallStraight => SMALL_STRAIGHT_SCORE,
         LargeStraight => LARGE_STRAIGHT_SCORE,
-        _ => score(category, dice),
+        _ => dice.score(category),
     }
 }
 

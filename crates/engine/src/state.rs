@@ -69,7 +69,7 @@ impl State {
             points: if joker {
                 scoring::joker_score(category, dice)
             } else {
-                scoring::score(category, dice)
+                dice.score(category)
             },
             yacht_bonus: joker && self.yacht_scored,
         };

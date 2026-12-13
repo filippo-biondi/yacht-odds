@@ -2,6 +2,8 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::{Category, scoring};
+
 /// The face a die shows, numbered by its pips.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 pub enum Face {
@@ -67,6 +69,8 @@ pub struct Dice {
     longest_run: u16,
     /// The pips of the first face of the longest run.
     run_start: u16,
+    /// What the dice score in each box, by the box's place, with no Joker.
+    points: [u16; 13],
 }
 
 impl Dice {
@@ -79,12 +83,22 @@ impl Dice {
                 (longest_run, run_start) = (run, pips + 1 - run);
             }
         }
-        Dice {
+        let mut dice = Dice {
             faces,
             counts,
             longest_run,
             run_start,
+            points: [0; 13],
+        };
+        for category in Category::all() {
+            dice.points[category.place()] = scoring::points(category, &dice);
         }
+        dice
+    }
+
+    /// What the dice score in a box as they are, with no Joker.
+    pub fn score(&self, category: Category) -> u16 {
+        self.points[category.place()]
     }
 
     /// How many dice show a face.
