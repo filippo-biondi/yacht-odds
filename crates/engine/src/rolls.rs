@@ -17,17 +17,29 @@ pub struct Outcome {
     pub chance: f64,
 }
 
+/// How many hands there are: the sets of five faces, in no order.
+pub const HANDS: usize = 252;
+
+/// How many holds there are: the sets of none to five faces, in no order.
+pub const HOLDS: usize = 462;
+
+/// One of something for each hand, by the hand's number.
+pub type ByHand<T> = [T; HANDS];
+
+/// One of something for each hold, by the hold's number.
+pub type ByHold<T> = [T; HOLDS];
+
 pub struct Rolls {
     /// The 252 hands, each with its faces sorted.
-    pub hands: Vec<Dice>,
+    pub hands: ByHand<Dice>,
     /// The 462 sets of dice that can be held, none to all five, each sorted.
-    pub holds: Vec<Vec<Face>>,
+    pub holds: ByHold<Vec<Face>>,
     hand_index: HashMap<Counts, usize>,
     hold_index: HashMap<Counts, usize>,
     /// For each hold, the hands that rolling the other dice gives.
-    outcomes: Vec<Vec<Outcome>>,
+    outcomes: ByHold<Vec<Outcome>>,
     /// For each hand, the different holds it can make.
-    holds_of: Vec<Vec<usize>>,
+    holds_of: ByHand<Vec<usize>>,
 }
 
 /// The tables, built on first use.
@@ -35,12 +47,15 @@ pub static ROLLS: LazyLock<Rolls> = LazyLock::new(Rolls::new);
 
 impl Rolls {
     fn new() -> Rolls {
-        let holds = sorted_sets(0..=5);
-        let hands: Vec<Dice> = holds
-            .iter()
-            .filter_map(|faces| faces.as_slice().try_into().ok())
-            .map(Dice::new)
-            .collect();
+        let holds: ByHold<Vec<Face>> = sorted_sets(0..=5)
+            .collect::<Vec<_>>()
+            .try_into()
+            .expect("462 holds");
+        let hands: ByHand<Dice> = sorted_sets(5..=5)
+            .map(|faces| Dice::new(faces.try_into().expect("five faces")))
+            .collect::<Vec<_>>()
+            .try_into()
+            .expect("252 hands");
         let hand_index = hands
             .iter()
             .enumerate()
@@ -56,11 +71,13 @@ impl Rolls {
             holds,
             hand_index,
             hold_index,
-            outcomes: Vec::new(),
-            holds_of: Vec::new(),
+            outcomes: std::array::from_fn(|_| Vec::new()),
+            holds_of: std::array::from_fn(|_| Vec::new()),
         };
-        rolls.outcomes = rolls.holds.iter().map(|held| rolls.roll(held)).collect();
-        rolls.holds_of = rolls.hands.iter().map(|hand| rolls.subsets(hand)).collect();
+        let outcomes = std::array::from_fn(|hold| rolls.roll(&rolls.holds[hold]));
+        let holds_of = std::array::from_fn(|hand| rolls.subsets(&rolls.hands[hand]));
+        rolls.outcomes = outcomes;
+        rolls.holds_of = holds_of;
         rolls
     }
 
@@ -69,7 +86,7 @@ impl Rolls {
     fn roll(&self, held: &[Face]) -> Vec<Outcome> {
         let rolled = 5 - held.len();
         let all = 6u32.pow(rolled as u32);
-        let sets = sorted_sets(rolled..=rolled).into_iter();
+        let sets = sorted_sets(rolled..=rolled);
         let outcome = |set: Vec<Face>| {
             let hand: [Face; 5] = [held, &set].concat().try_into().expect("five dice");
             let ways = orders(&set);
@@ -120,10 +137,8 @@ impl Rolls {
 }
 
 /// Every sorted set of faces of the sizes given, smaller sets first.
-fn sorted_sets(sizes: RangeInclusive<usize>) -> Vec<Vec<Face>> {
-    sizes
-        .flat_map(|size| sorted_from(Face::One, size))
-        .collect()
+fn sorted_sets(sizes: RangeInclusive<usize>) -> impl Iterator<Item = Vec<Face>> {
+    sizes.flat_map(|size| sorted_from(Face::One, size))
 }
 
 /// Every sorted set of `size` faces, none lower than `lowest`: counting with digits that never

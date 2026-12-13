@@ -1,7 +1,7 @@
 //! Perfect play: the choices that make the final score highest on average, valued by the points
 //! still to come.
 
-use crate::rolls::{Outcome, ROLLS, Rolls};
+use crate::rolls::{ByHand, ByHold, HANDS, HOLDS, Outcome, ROLLS, Rolls};
 use crate::state::State;
 use crate::{Choice, Dice};
 
@@ -37,10 +37,10 @@ pub struct Turn {
     state: State,
     /// For each hand, its expected value by the rolls left: `[0]` once the last roll is done,
     /// then 1 and 2.
-    hand_ev: [Vec<f64>; 3],
+    hand_ev: [ByHand<f64>; 3],
     /// For each hold, its expected value by the rolls left before the roll: `[0]` with 1, `[1]`
     /// with 2.
-    hold_ev: [Vec<f64>; 2],
+    hold_ev: [ByHold<f64>; 2],
     /// The turn's expected value, from its start: none until it's solved.
     ev: Option<f64>,
 }
@@ -53,8 +53,8 @@ impl Turn {
     pub fn new(state: State) -> Turn {
         Turn {
             state,
-            hand_ev: std::array::from_fn(|_| vec![0.0; ROLLS.hands.len()]),
-            hold_ev: std::array::from_fn(|_| vec![0.0; ROLLS.holds.len()]),
+            hand_ev: [[0.0; HANDS]; 3],
+            hold_ev: [[0.0; HOLDS]; 2],
             ev: None,
         }
     }
