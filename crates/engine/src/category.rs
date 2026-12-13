@@ -29,12 +29,26 @@ impl Category {
         Category::Chance,
     ];
 
+    /// Every box, as on the card: the upper box of each face, then the lower ones.
+    pub const ALL: [Category; 13] = [
+        Category::Upper(Face::One),
+        Category::Upper(Face::Two),
+        Category::Upper(Face::Three),
+        Category::Upper(Face::Four),
+        Category::Upper(Face::Five),
+        Category::Upper(Face::Six),
+        Category::ThreeOfAKind,
+        Category::FourOfAKind,
+        Category::FullHouse,
+        Category::SmallStraight,
+        Category::LargeStraight,
+        Category::Yacht,
+        Category::Chance,
+    ];
+
     /// Every box, as on the card.
     pub fn all() -> impl Iterator<Item = Category> {
-        Face::ALL
-            .map(Category::Upper)
-            .into_iter()
-            .chain(Self::LOWER)
+        Self::ALL.into_iter()
     }
 
     pub fn is_upper(self) -> bool {
