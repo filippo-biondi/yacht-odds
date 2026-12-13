@@ -40,4 +40,18 @@ impl Category {
     pub fn is_upper(self) -> bool {
         matches!(self, Category::Upper(_))
     }
+
+    /// The box's place on the card, from 0 for Aces to 12 for Chance.
+    pub fn place(self) -> usize {
+        match self {
+            Category::Upper(face) => face.value() as usize - 1,
+            Category::ThreeOfAKind => 6,
+            Category::FourOfAKind => 7,
+            Category::FullHouse => 8,
+            Category::SmallStraight => 9,
+            Category::LargeStraight => 10,
+            Category::Yacht => 11,
+            Category::Chance => 12,
+        }
+    }
 }
