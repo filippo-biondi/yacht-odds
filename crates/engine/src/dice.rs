@@ -45,6 +45,17 @@ impl TryFrom<u8> for Face {
     }
 }
 
+/// How many of some dice show each face, in the faces' order: the dice, in no order.
+pub(crate) type Counts = [u16; 6];
+
+pub(crate) fn counts(faces: &[Face]) -> Counts {
+    let mut counts = [0; 6];
+    for face in faces {
+        counts[face.value() as usize - 1] += 1;
+    }
+    counts
+}
+
 /// The five dice, in the order they lie on the table: an array of faces, which also knows how
 /// many of each it holds and its longest run, worked out once for every box to read.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -52,7 +63,7 @@ impl TryFrom<u8> for Face {
 pub struct Dice {
     faces: [Face; 5],
     /// How many dice show each face, in the faces' order.
-    counts: [u16; 6],
+    counts: Counts,
     longest_run: u16,
     /// The pips of the first face of the longest run.
     run_start: u16,
@@ -60,10 +71,7 @@ pub struct Dice {
 
 impl Dice {
     pub fn new(faces: [Face; 5]) -> Dice {
-        let mut counts = [0; 6];
-        for face in faces {
-            counts[face.value() as usize - 1] += 1;
-        }
+        let counts = counts(&faces);
         let (mut run, mut longest_run, mut run_start) = (0, 0, 0);
         for (pips, &count) in (1..).zip(&counts) {
             run = if count > 0 { run + 1 } else { 0 };

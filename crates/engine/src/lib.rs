@@ -4,6 +4,7 @@
 pub mod card;
 pub mod category;
 pub mod dice;
+pub mod rolls;
 pub mod scoring;
 
 pub use card::{Choice, ScoreCard};
