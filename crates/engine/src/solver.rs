@@ -27,36 +27,47 @@ impl StateValues {
 /// One turn of a state, solved: what each hand and each hold is worth in points still to come,
 /// playing perfectly from there.
 pub struct Turn {
+    state: State,
     /// For each hand, its expected value by the rolls left: `[0]` once the last roll is done,
     /// then 1 and 2.
     hand_ev: [Vec<f64>; 3],
     /// For each hold, its expected value by the rolls left before the roll: `[0]` with 1, `[1]`
     /// with 2.
     hold_ev: [Vec<f64>; 2],
-    ev: f64,
+    /// The turn's expected value, from its start: none until it's solved.
+    ev: Option<f64>,
 }
 
-impl Default for Turn {
-    fn default() -> Turn {
-        Turn {
-            hand_ev: std::array::from_fn(|_| vec![0.0; ROLLS.hands.len()]),
-            hold_ev: std::array::from_fn(|_| vec![0.0; ROLLS.holds.len()]),
-            ev: 0.0,
-        }
-    }
-}
+/// What reading a turn's values before solving it says.
+const UNSOLVED: &str = "the turn is read before it's solved";
 
 impl Turn {
-    /// Solves the turn of a state from the values of the states after it, working back from the
-    /// last roll: a hand is worth its best box, a hold the average of the hands it rolls to, and a
-    /// hand with rolls left its best hold.
-    pub fn solve(&mut self, values: &StateValues, state: State) {
-        self.value_hands(values, state, 2);
-        self.ev = average(&self.hand_ev[2], ROLLS.outcomes(ROLLS.hold(&[])));
+    /// The turn of a state, its values not yet worked out: [`Turn::solve`] does.
+    pub fn new(state: State) -> Turn {
+        Turn {
+            state,
+            hand_ev: std::array::from_fn(|_| vec![0.0; ROLLS.hands.len()]),
+            hold_ev: std::array::from_fn(|_| vec![0.0; ROLLS.holds.len()]),
+            ev: None,
+        }
+    }
+
+    /// Solves the turn from the values of the states after it, working back from the last roll: a
+    /// hand is worth its best box, a hold the average of the hands it rolls to, and a hand with
+    /// rolls left its best hold.
+    pub fn solve(&mut self, values: &StateValues) {
+        self.value_hands(values, 2);
+        self.ev = Some(average(&self.hand_ev[2], ROLLS.outcomes(ROLLS.hold(&[]))));
+    }
+
+    /// The state the turn is of.
+    pub fn state(&self) -> State {
+        self.state
     }
 
     /// Values the hands with these rolls left, after the hands with a roll less.
-    fn value_hands(&mut self, values: &StateValues, state: State, rolls_left: usize) {
+    fn value_hands(&mut self, values: &StateValues, rolls_left: usize) {
+        let state = self.state;
         let rolls: &Rolls = &ROLLS;
         if rolls_left == 0 {
             for (ev, dice) in self.hand_ev[0].iter_mut().zip(&rolls.hands) {
@@ -64,7 +75,7 @@ impl Turn {
             }
             return;
         }
-        self.value_hands(values, state, rolls_left - 1);
+        self.value_hands(values, rolls_left - 1);
         let outcome_ev = &self.hand_ev[rolls_left - 1];
         for (hold, ev) in self.hold_ev[rolls_left - 1].iter_mut().enumerate() {
             *ev = average(outcome_ev, rolls.outcomes(hold));
@@ -77,17 +88,31 @@ impl Turn {
     }
 
     /// The turn's expected value, from its start.
+    ///
+    /// # Panics
+    ///
+    /// If the turn isn't solved yet.
     pub fn ev(&self) -> f64 {
-        self.ev
+        self.ev.expect(UNSOLVED)
     }
 
     /// What a hand is worth with these rolls left, 0 to 2.
+    ///
+    /// # Panics
+    ///
+    /// If the turn isn't solved yet.
     pub fn hand_ev(&self, rolls_left: usize, hand: usize) -> f64 {
+        self.ev.expect(UNSOLVED);
         self.hand_ev[rolls_left][hand]
     }
 
     /// What holding these dice is worth with these rolls left, 1 or 2.
+    ///
+    /// # Panics
+    ///
+    /// If the turn isn't solved yet.
     pub fn hold_ev(&self, rolls_left: usize, hold: usize) -> f64 {
+        self.ev.expect(UNSOLVED);
         self.hold_ev[rolls_left - 1][hold]
     }
 }
@@ -124,20 +149,18 @@ impl StateValues {
     pub fn solve() -> StateValues {
         let mut values = StateValues::zeros();
         for states in State::by_filled().into_iter().rev() {
-            let solve = |turn: &mut Turn, state: &State| {
-                turn.solve(&values, *state);
+            let solve = |state: &State| {
+                let mut turn = Turn::new(*state);
+                turn.solve(&values);
                 turn.ev()
             };
             #[cfg(feature = "parallel")]
             let evs: Vec<f64> = {
                 use rayon::prelude::*;
-                states.par_iter().map_init(Turn::default, solve).collect()
+                states.par_iter().map(solve).collect()
             };
             #[cfg(not(feature = "parallel"))]
-            let evs: Vec<f64> = {
-                let mut turn = Turn::default();
-                states.iter().map(|state| solve(&mut turn, state)).collect()
-            };
+            let evs: Vec<f64> = states.iter().map(solve).collect();
             for (state, ev) in states.into_iter().zip(evs) {
                 values.set(state, ev);
             }

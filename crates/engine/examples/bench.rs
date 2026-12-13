@@ -11,12 +11,12 @@ fn main() {
     let count: usize = layers.iter().map(Vec::len).sum();
     println!("states solved: {count}");
     let values = StateValues::zeros();
-    let mut turn = Turn::default();
     let state = ScoreCard::default().state();
-    turn.solve(&values, state);
     let start = Instant::now();
     for _ in 0..500 {
-        turn.solve(&values, state);
+        let mut turn = Turn::new(state);
+        turn.solve(&values);
+        std::hint::black_box(turn.ev());
     }
     println!(
         "µs per turn, empty card: {:.1}",

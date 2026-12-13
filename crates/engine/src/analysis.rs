@@ -3,12 +3,10 @@
 
 use crate::rolls::ROLLS;
 use crate::solver::{StateValues, Turn, choice_ev};
-use crate::state::State;
 use crate::{Choice, Dice, Face, ScoreCard};
 
 pub struct Analysis<'a> {
     values: &'a StateValues,
-    state: State,
     /// The points already on the card, for expected values of the final score.
     total: f64,
     turn: Turn,
@@ -17,12 +15,10 @@ pub struct Analysis<'a> {
 impl<'a> Analysis<'a> {
     /// Solves the turn of a card, from the values of the states after it.
     pub fn new(values: &'a StateValues, card: &ScoreCard) -> Analysis<'a> {
-        let state = card.state();
-        let mut turn = Turn::default();
-        turn.solve(values, state);
+        let mut turn = Turn::new(card.state());
+        turn.solve(values);
         Analysis {
             values,
-            state,
             total: f64::from(card.total()),
             turn,
         }
@@ -46,6 +42,6 @@ impl<'a> Analysis<'a> {
 
     /// The final score expected after scoring a choice.
     pub fn expected_after(&self, choice: Choice) -> f64 {
-        self.total + choice_ev(self.values, self.state, choice)
+        self.total + choice_ev(self.values, self.turn.state(), choice)
     }
 }
