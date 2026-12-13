@@ -89,3 +89,34 @@ fn a_turn_is_worth_its_first_roll_on_average() {
         (analysis.expected_holding(&dice[..], 1) - analysis.expected_with(&dice, 0)).abs() < 1e-9
     );
 }
+
+#[test]
+fn a_yacht_on_the_first_roll_goes_in_the_yacht_box_at_once() {
+    let analysis = Analysis::new(&VALUES, &ScoreCard::default());
+    let dice = Dice::new([Five; 5]);
+    assert_eq!(analysis.best_choice(&dice).category, Yacht);
+    assert!(analysis.should_stop(&dice, 2));
+}
+
+#[test]
+fn three_alike_early_are_held_for_more() {
+    let analysis = Analysis::new(&VALUES, &ScoreCard::default());
+    let dice = Dice::new([Four, One, Four, Six, Four]);
+    assert_eq!(analysis.best_hold(&dice, 2), vec![Four, Four, Four]);
+    assert!(!analysis.should_stop(&dice, 2));
+}
+
+#[test]
+fn the_best_hold_and_choice_are_worth_what_the_dice_are() {
+    let card = midgame();
+    let analysis = Analysis::new(&VALUES, &card);
+    for dice in &ROLLS.hands {
+        let best = analysis.expected_after(analysis.best_choice(dice));
+        assert!((best - analysis.expected_with(dice, 0)).abs() < 1e-9);
+        for rolls_left in 1..=2 {
+            let held = analysis.best_hold(dice, rolls_left);
+            let worth = analysis.expected_holding(&held, rolls_left);
+            assert!((worth - analysis.expected_with(dice, rolls_left)).abs() < 1e-9);
+        }
+    }
+}

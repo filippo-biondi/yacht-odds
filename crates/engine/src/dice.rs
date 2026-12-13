@@ -121,6 +121,23 @@ impl Dice {
         self.iter().map(|face| face.value()).sum()
     }
 
+    /// Which of the dice to hold to keep these faces: of the dice alike, those already held first,
+    /// then from the left.
+    pub fn holding(&self, faces: &[Face], held: [bool; 5]) -> [bool; 5] {
+        let mut wanted = counts(faces);
+        let mut holding = [false; 5];
+        let already = (0..5).filter(|&i| held[i]);
+        let others = (0..5).filter(|&i| !held[i]);
+        for i in already.chain(others) {
+            let wanted = &mut wanted[self[i].value() as usize - 1];
+            if *wanted > 0 {
+                *wanted -= 1;
+                holding[i] = true;
+            }
+        }
+        holding
+    }
+
     /// Whether all five dice show the same face.
     pub fn is_yacht(&self) -> bool {
         self.counts.contains(&5)

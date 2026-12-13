@@ -22,6 +22,13 @@ impl StateValues {
     pub fn set(&mut self, state: State, value: f64) {
         self.0[state.number()] = value as f32;
     }
+
+    /// What scoring a choice in a state is worth in points still to come: its points and bonuses,
+    /// and the value of the state it leads to.
+    pub fn choice_ev(&self, state: State, choice: Choice) -> f64 {
+        let (next, gain) = state.after(choice);
+        f64::from(gain) + self.get(next)
+    }
 }
 
 /// One turn of a state, solved: what each hand and each hold is worth in points still to come,
@@ -131,15 +138,8 @@ fn best_box(values: &StateValues, state: State, dice: &Dice) -> f64 {
     largest(
         state
             .choices(dice)
-            .map(|choice| choice_ev(values, state, choice)),
+            .map(|choice| values.choice_ev(state, choice)),
     )
-}
-
-/// What scoring a choice is worth in points still to come: its points and bonuses, and the value of
-/// the state it leads to.
-pub(crate) fn choice_ev(values: &StateValues, state: State, choice: Choice) -> f64 {
-    let (next, gain) = state.after(choice);
-    f64::from(gain) + values.get(next)
 }
 
 impl StateValues {
