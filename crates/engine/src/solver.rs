@@ -1,9 +1,9 @@
 //! Perfect play: the choices that make the final score highest on average, valued by the points
 //! still to come.
 
-use crate::Dice;
 use crate::rolls::{Outcome, ROLLS, Rolls};
 use crate::state::State;
+use crate::{Choice, Dice};
 
 /// For each state, the points still to come on average from the start of its turn, playing
 /// perfectly.
@@ -103,11 +103,18 @@ fn average(hand_ev: &[f64], outcomes: &[Outcome]) -> f64 {
 /// What a hand is worth once the last roll is done: its best box, for its points and the state
 /// it leads to.
 fn best_box(values: &StateValues, state: State, dice: &Dice) -> f64 {
-    let worth = |choice| {
-        let (next, gain) = state.after(choice);
-        f64::from(gain) + values.get(next)
-    };
-    largest(state.choices(dice).map(worth))
+    largest(
+        state
+            .choices(dice)
+            .map(|choice| choice_ev(values, state, choice)),
+    )
+}
+
+/// What scoring a choice is worth in points still to come: its points and bonuses, and the value of
+/// the state it leads to.
+pub(crate) fn choice_ev(values: &StateValues, state: State, choice: Choice) -> f64 {
+    let (next, gain) = state.after(choice);
+    f64::from(gain) + values.get(next)
 }
 
 impl StateValues {
