@@ -1,7 +1,8 @@
+use engine::Category::*;
 use engine::Face::*;
-use engine::odds::Goal;
+use engine::odds::{BoxOdds, Goal};
 use engine::rolls::ROLLS;
-use engine::{Category, Dice};
+use engine::{Category, Choice, Dice, ScoreCard};
 
 #[test]
 fn five_alike_come_in_a_turn_as_the_solver_finds() {
@@ -21,28 +22,79 @@ fn a_goal_always_or_never_made_is_sure_or_hopeless() {
 #[test]
 fn four_alike_held_make_five_one_time_in_six() {
     let yacht = Goal::new(Dice::is_yacht);
-    let chance = yacht.holding(&[Six, Six, Six, Six], 1);
+    let dice = Dice::new([Six, Six, Six, Six, One]);
+    let chance = yacht.holding(&dice, &[Six, Six, Six, Six], 1);
     assert_eq!(chance.ways * 6, chance.out_of);
     // With two rolls, both missing 5 ways in 6
-    let chance = yacht.holding(&[Six, Six, Six, Six], 2);
+    let chance = yacht.holding(&dice, &[Six, Six, Six, Six], 2);
     assert_eq!(chance.ways * 36, chance.out_of * 11);
 }
 
 #[test]
 fn dice_are_as_likely_as_their_best_hold() {
-    let straight = Goal::new(|dice| dice.score(Category::LargeStraight) > 0);
+    let straight = Goal::new(|dice| dice.score(LargeStraight) > 0);
     for (hand, dice) in ROLLS.hands.iter().enumerate() {
         assert_eq!(
-            straight.with_dice(dice, 0).ways,
-            u64::from(dice.score(Category::LargeStraight) > 0)
+            straight.best(dice, 0).ways,
+            u64::from(dice.score(LargeStraight) > 0)
         );
         for rolls_left in 1..=2 {
             let best = ROLLS
                 .holds_of(hand)
                 .iter()
-                .map(|&hold| straight.holding(&ROLLS.holds[hold], rolls_left).ways)
+                .map(|&hold| straight.holding(dice, &ROLLS.holds[hold], rolls_left).ways)
                 .max();
-            assert_eq!(Some(straight.with_dice(dice, rolls_left).ways), best);
+            assert_eq!(Some(straight.best(dice, rolls_left).ways), best);
         }
     }
+}
+
+/// A card with these boxes filled, the others open.
+fn card(filled: &[(Category, u16)]) -> ScoreCard {
+    let mut card = ScoreCard::default();
+    for &(category, points) in filled {
+        card.score(Choice {
+            category,
+            points,
+            yacht_bonus: false,
+        });
+    }
+    card
+}
+
+#[test]
+fn the_yacht_box_is_as_likely_as_five_alike_and_chance_is_sure() {
+    let odds = BoxOdds::new(&ScoreCard::default());
+    let dice = Dice::new([One; 5]);
+    let yacht = odds.chance(Yacht, &dice, &[], 3);
+    assert_eq!(yacht.holding, Goal::new(Dice::is_yacht).turn());
+    assert_eq!(yacht.at_least, None);
+    let chance = odds.chance(Chance, &dice, &[], 3);
+    assert_eq!(chance.holding.ways, chance.holding.out_of);
+}
+
+#[test]
+fn three_of_a_face_held_aim_an_upper_box_at_four() {
+    let odds = BoxOdds::new(&ScoreCard::default());
+    let dice = Dice::new([Six, Six, Two, Six, Five]);
+    let sixes = odds.chance(Upper(Six), &dice, &[Six, Six, Six], 2);
+    assert_eq!(sixes.at_least, Some(4));
+    // Two dice rolled twice, for one more 6: all but the 5 × 5 × 5 × 5 ways with none
+    assert_eq!(
+        sixes.holding.ways * 1296,
+        sixes.holding.out_of * (1296 - 625)
+    );
+    // Holding none of them, it's back to three
+    assert_eq!(odds.chance(Upper(Six), &dice, &[], 2).at_least, Some(3));
+}
+
+#[test]
+fn a_yacht_makes_a_lower_box_only_where_the_joker_may_go() {
+    let yacht = Dice::new([Six; 5]);
+    // Its upper box open, the Joker must go there
+    let odds = BoxOdds::new(&card(&[(Yacht, 50)]));
+    assert_eq!(odds.chance(FullHouse, &yacht, &[], 0).holding.ways, 0);
+    // Filled, it goes in a lower box at full points
+    let odds = BoxOdds::new(&card(&[(Yacht, 50), (Upper(Six), 24)]));
+    assert_eq!(odds.chance(FullHouse, &yacht, &[], 0).holding.ways, 1);
 }

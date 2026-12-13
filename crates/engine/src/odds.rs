@@ -2,7 +2,10 @@
 //! turn, playing for it alone. Counted exactly, as whole numbers of the ways the dice can fall.
 
 use crate::rolls::{ByHand, ByHold, HANDS, HOLDS, Outcome, ROLLS};
-use crate::{Dice, Face};
+use std::collections::BTreeMap;
+
+use crate::state::State;
+use crate::{Category, Dice, Face, ScoreCard};
 
 /// A chance, as so many ways out of all the ways the dice can fall.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -15,6 +18,11 @@ impl Chance {
     /// The chance as a number from 0 to 1: exactly 1 only when every way makes it.
     pub fn value(self) -> f64 {
         self.ways as f64 / self.out_of as f64
+    }
+
+    /// Whether every way makes it: exact, the counts being whole numbers.
+    pub fn is_sure(self) -> bool {
+        self.ways == self.out_of
     }
 }
 
@@ -59,11 +67,7 @@ impl Goal {
             return;
         }
         self.count_hands(rolls_left - 1);
-        // A hold makes it in the ways of the hands it rolls to
-        let outcome_ways = &self.hand_ways[rolls_left - 1];
-        for (hold, hold_ways) in self.hold_ways[rolls_left - 1].iter_mut().enumerate() {
-            *hold_ways = ways(outcome_ways, ROLLS.outcomes(hold), ROLLS.holds[hold].len());
-        }
+        self.count_holds(rolls_left);
         // A hand, in those of its likeliest hold
         let hold_ways = &self.hold_ways[rolls_left - 1];
         for (hand, ways) in self.hand_ways[rolls_left].iter_mut().enumerate() {
@@ -72,19 +76,38 @@ impl Goal {
         }
     }
 
+    /// Counts the ways of the holds with these rolls left before the roll: a hold makes the goal in
+    /// the ways of the hands it rolls to, which have a roll less.
+    fn count_holds(&mut self, rolls_left: usize) {
+        let outcome_ways = &self.hand_ways[rolls_left - 1];
+        for (hold, hold_ways) in self.hold_ways[rolls_left - 1].iter_mut().enumerate() {
+            *hold_ways = ways(outcome_ways, ROLLS.outcomes(hold), ROLLS.holds[hold].len());
+        }
+    }
+
     /// The chance of making the goal this turn, from its start.
     pub fn turn(&self) -> Chance {
         chance(self.turn_ways, 3)
     }
 
-    /// The chance with these dice and these rolls left, 0 to 2, holding what makes it likeliest.
-    pub fn with_dice(&self, dice: &Dice, rolls_left: usize) -> Chance {
-        chance(self.hand_ways[rolls_left][ROLLS.hand(dice)], rolls_left)
+    /// The chance holding the dice held, with these rolls left, 0 to 3: once the last roll is done,
+    /// whether the dice make it; before the first, the turn's.
+    pub fn holding(&self, dice: &Dice, held: &[Face], rolls_left: usize) -> Chance {
+        match rolls_left {
+            0 => chance(self.hand_ways[0][ROLLS.hand(dice)], 0),
+            // Nothing held yet
+            3 => self.turn(),
+            _ => chance(self.hold_ways[rolls_left - 1][ROLLS.hold(held)], rolls_left),
+        }
     }
 
-    /// The chance holding these dice, with these rolls left before the roll, 1 or 2.
-    pub fn holding(&self, held: &[Face], rolls_left: usize) -> Chance {
-        chance(self.hold_ways[rolls_left - 1][ROLLS.hold(held)], rolls_left)
+    /// The chance holding what makes it likeliest, with these rolls left, 0 to 3: before the first
+    /// roll, the turn's.
+    pub fn best(&self, dice: &Dice, rolls_left: usize) -> Chance {
+        match rolls_left {
+            3 => self.turn(),
+            _ => chance(self.hand_ways[rolls_left][ROLLS.hand(dice)], rolls_left),
+        }
     }
 }
 
@@ -105,4 +128,84 @@ fn chance(ways: u64, rolls: usize) -> Chance {
         ways,
         out_of: 6u64.pow(5 * rolls as u32),
     }
+}
+
+/// A box's chance of being made this turn, playing for it alone: holding the dice held now, and
+/// holding what makes it likeliest. For an upper box, how many of its face that means.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct BoxChance {
+    pub holding: Chance,
+    pub best: Chance,
+    pub at_least: Option<u16>,
+}
+
+/// How likely each open box of a card is made this turn. An upper box is made by at least three
+/// of its face, as the bonus needs, or four or five once three are held; a lower box, by dice the
+/// card can score in it for points, so a Yacht as a Joker only where the Joker may go.
+pub struct BoxOdds {
+    /// For each open upper box, by its face: at least 3, 4 and 5 of the face.
+    upper: BTreeMap<Face, [Goal; 3]>,
+    /// For each open lower box: being made.
+    lower: BTreeMap<Category, Goal>,
+}
+
+impl BoxOdds {
+    /// Counts the goals of each open box of a card.
+    pub fn new(card: &ScoreCard) -> BoxOdds {
+        let state = card.state();
+        let open = |category| card.is_open(category);
+        let upper = Face::ALL
+            .into_iter()
+            .filter(|&face| open(Category::Upper(face)));
+        let lower = Category::LOWER
+            .into_iter()
+            .filter(|&category| open(category));
+        BoxOdds {
+            upper: upper.map(|face| (face, at_least(face))).collect(),
+            lower: lower
+                .map(|category| (category, made(state, category)))
+                .collect(),
+        }
+    }
+
+    /// The chance of making an open box from these dice, held as they are, with these rolls left:
+    /// 3 before the first roll, 0 once the last is done. For an upper box, the chance of the fewest
+    /// of its face the dice held don't make already.
+    pub fn chance(
+        &self,
+        category: Category,
+        dice: &Dice,
+        held: &[Face],
+        rolls_left: usize,
+    ) -> BoxChance {
+        let chance = |goal: &Goal, at_least| BoxChance {
+            holding: goal.holding(dice, held, rolls_left),
+            best: goal.best(dice, rolls_left),
+            at_least,
+        };
+        match category {
+            Category::Upper(face) => {
+                let goals = &self.upper[&face];
+                // The first the dice held don't make for sure; the five, if they make even that
+                let sure = |goal: &Goal| goal.holding(dice, held, rolls_left).is_sure();
+                let first = goals.iter().position(|goal| !sure(goal)).unwrap_or(2);
+                chance(&goals[first], Some(3 + first as u16))
+            }
+            _ => chance(&self.lower[&category], None),
+        }
+    }
+}
+
+/// The goals of an upper box: at least 3, 4 and 5 of its face.
+fn at_least(face: Face) -> [Goal; 3] {
+    [3, 4, 5].map(|least| Goal::new(move |dice| dice.count(face) >= least))
+}
+
+/// The goal of a lower box: dice the card can score in it for points.
+fn made(state: State, category: Category) -> Goal {
+    Goal::new(move |dice| {
+        state
+            .choices(dice)
+            .any(|choice| choice.category == category && choice.points > 0)
+    })
 }
