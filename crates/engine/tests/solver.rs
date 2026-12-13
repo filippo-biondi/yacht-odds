@@ -1,0 +1,34 @@
+use engine::Category::{self, *};
+use engine::solver::{StateValues, Turn};
+use engine::state::{Boxes, State};
+
+/// The state with only these boxes open, the upper bonus won and no Yacht scored.
+fn only_open(open: &[Category]) -> State {
+    let filled = Category::all().filter(|category| !open.contains(category));
+    State {
+        filled: filled.fold(Boxes::default(), Boxes::with),
+        upper: 63,
+        yacht_scored: false,
+    }
+}
+
+#[test]
+fn chance_alone_is_worth_five_dice_rolled_for_the_most() {
+    // Each die apart: with one roll left a die is worth 3.5; with two, hold 4 to 6, so
+    // 15/6 + 3/6 × 3.5 = 4.25; with three, hold 5 and 6: 11/6 + 4/6 × 4.25 = 14/3
+    let mut turn = Turn::default();
+    turn.solve(&StateValues::zeros(), only_open(&[Chance]));
+    assert!((turn.ev() - 5.0 * 14.0 / 3.0).abs() < 1e-9, "{}", turn.ev());
+}
+
+#[test]
+fn a_yacht_alone_is_worth_fifty_times_its_chance_in_three_rolls() {
+    // Holding the most alike, five alike come in 3 rolls 4.6% of the time
+    let mut turn = Turn::default();
+    turn.solve(&StateValues::zeros(), only_open(&[Yacht]));
+    assert!(
+        (turn.ev() / 50.0 - 0.046_028_643).abs() < 1e-9,
+        "{}",
+        turn.ev() / 50.0
+    );
+}

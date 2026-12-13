@@ -60,3 +60,41 @@ fn every_state_has_its_own_number() {
         (1, 2, 128)
     );
 }
+
+#[test]
+fn a_choice_that_completes_the_upper_bonus_adds_it() {
+    let state = card(&[(Upper(Six), 24), (Upper(Five), 25)]).state();
+    let fours = Choice {
+        category: Upper(Four),
+        points: 16,
+        yacht_bonus: false,
+    };
+    let (next, gain) = state.after(fours);
+    assert_eq!((next.upper, gain), (63, 16 + 35));
+    assert!(next.filled.contains(Upper(Four)));
+    // Once won, the bonus comes no more
+    let (_, gain) = next.after(Choice {
+        category: Upper(Three),
+        points: 9,
+        yacht_bonus: false,
+    });
+    assert_eq!(gain, 9);
+}
+
+#[test]
+fn a_yacht_scored_for_fifty_earns_the_bonuses_after() {
+    let state = ScoreCard::default().state();
+    let (next, gain) = state.after(Choice {
+        category: Yacht,
+        points: 50,
+        yacht_bonus: false,
+    });
+    assert!(next.yacht_scored);
+    assert_eq!(gain, 50);
+    let (_, gain) = next.after(Choice {
+        category: Chance,
+        points: 25,
+        yacht_bonus: true,
+    });
+    assert_eq!(gain, 125);
+}

@@ -6,6 +6,7 @@ pub mod category;
 pub mod dice;
 pub mod rolls;
 pub mod scoring;
+pub mod solver;
 pub mod state;
 
 pub use card::{Choice, ScoreCard};

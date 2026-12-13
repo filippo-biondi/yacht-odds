@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
-use crate::scoring::{self, UPPER_BONUS, UPPER_BONUS_THRESHOLD, YACHT_BONUS, YACHT_SCORE};
+use crate::scoring::{UPPER_BONUS, UPPER_BONUS_THRESHOLD, YACHT_BONUS};
 use crate::{Category, Dice};
 
 /// A way to score the dice: the box, its points, and whether a Yacht bonus comes with them.
@@ -64,45 +64,12 @@ impl ScoreCard {
 
     /// Whether these dice are a Joker: a Yacht once the Yacht box is filled, with 50 or 0.
     pub fn is_joker(&self, dice: &Dice) -> bool {
-        dice.is_yacht() && !self.is_open(Category::Yacht)
+        self.state().is_joker(dice)
     }
 
-    /// The boxes the dice may go in, and their points: a Joker's at full points in a lower box,
-    /// and for zero in another face's upper box.
+    /// The boxes the dice may go in, and their points, as [`crate::state::State::choices`] gives them.
     pub fn choices(&self, dice: &Dice) -> Vec<Choice> {
-        let joker = self.is_joker(dice);
-        let choice = |category| Choice {
-            category,
-            points: if joker {
-                scoring::joker_score(category, dice)
-            } else {
-                scoring::score(category, dice)
-            },
-            yacht_bonus: joker && self.get(Category::Yacht) == Some(YACHT_SCORE),
-        };
-        self.allowed(dice).into_iter().map(choice).collect()
-    }
-
-    /// The open boxes the dice may go in. A Joker must go in its upper box if open; else in an
-    /// open lower box; else in an open upper box.
-    fn allowed(&self, dice: &Dice) -> Vec<Category> {
-        let open: Vec<Category> = Category::all()
-            .filter(|&category| self.is_open(category))
-            .collect();
-        if !self.is_joker(dice) {
-            return open;
-        }
-        let upper = Category::Upper(dice[0]);
-        if self.is_open(upper) {
-            return vec![upper];
-        }
-        let lower: Vec<Category> = open
-            .iter()
-            .copied()
-            .filter(|category| !category.is_upper())
-            .collect();
-        // With no lower box open, every open box is an upper one
-        if lower.is_empty() { open } else { lower }
+        self.state().choices(dice)
     }
 
     /// Scores a choice from [`ScoreCard::choices`].
