@@ -64,10 +64,10 @@ impl Analysis<'_> {
 
     /// The faces worth holding with these rolls left, 1 or 2; of holds worth the same, the one with
     /// fewer dice, as smaller holds come first.
-    pub fn best_hold(&self, dice: &Dice, rolls_left: usize) -> Vec<Face> {
+    pub fn best_hold(&self, dice: &Dice, rolls_left: usize) -> &'static [Face] {
         let holds = ROLLS.holds_of(ROLLS.hand(dice)).iter().copied();
         let best = first_best(holds, |&hold| self.turn.hold_ev(rolls_left, hold));
-        ROLLS.holds[best.expect("a hand holds at least none of its dice")].clone()
+        &ROLLS.holds[best.expect("a hand holds at least none of its dice")]
     }
 }
 

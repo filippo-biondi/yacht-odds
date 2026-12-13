@@ -50,7 +50,6 @@ fn dice_after_the_last_roll_are_worth_their_best_choice() {
     for dice in &ROLLS.hands {
         let best = card
             .choices(dice)
-            .into_iter()
             .map(|choice| analysis.expected_after(choice))
             .fold(f64::NEG_INFINITY, f64::max);
         assert!(
@@ -102,7 +101,7 @@ fn a_yacht_on_the_first_roll_goes_in_the_yacht_box_at_once() {
 fn three_alike_early_are_held_for_more() {
     let analysis = Analysis::new(&VALUES, &ScoreCard::default());
     let dice = Dice::new([Four, One, Four, Six, Four]);
-    assert_eq!(analysis.best_hold(&dice, 2), vec![Four, Four, Four]);
+    assert_eq!(analysis.best_hold(&dice, 2), [Four, Four, Four]);
     assert!(!analysis.should_stop(&dice, 2));
 }
 
@@ -115,7 +114,7 @@ fn the_best_hold_and_choice_are_worth_what_the_dice_are() {
         assert!((best - analysis.expected_with(dice, 0)).abs() < 1e-9);
         for rolls_left in 1..=2 {
             let held = analysis.best_hold(dice, rolls_left);
-            let worth = analysis.expected_holding(&held, rolls_left);
+            let worth = analysis.expected_holding(held, rolls_left);
             assert!((worth - analysis.expected_with(dice, rolls_left)).abs() < 1e-9);
         }
     }

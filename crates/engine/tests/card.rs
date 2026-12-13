@@ -25,7 +25,9 @@ fn joker(category: Category, points: u16) -> Choice {
 
 #[test]
 fn a_yacht_goes_anywhere_at_first_but_only_scores_in_its_boxes() {
-    let choices = card(&[]).choices(&Dice::new([Three; 5]));
+    let choices = card(&[])
+        .choices(&Dice::new([Three; 5]))
+        .collect::<Vec<_>>();
     assert_eq!(choices.len(), 13);
     let points = |category| {
         choices
@@ -41,14 +43,17 @@ fn a_yacht_goes_anywhere_at_first_but_only_scores_in_its_boxes() {
 
 #[test]
 fn a_joker_must_go_in_its_upper_box_when_open() {
-    let choices = card(&[(Yacht, 50)]).choices(&Dice::new([Four; 5]));
+    let choices = card(&[(Yacht, 50)])
+        .choices(&Dice::new([Four; 5]))
+        .collect::<Vec<_>>();
     assert_eq!(choices, vec![joker(Upper(Four), 20)]);
 }
 
 #[test]
 fn a_joker_scores_full_points_in_the_lower_boxes_once_its_upper_box_is_filled() {
-    let choices =
-        card(&[(Yacht, 50), (Upper(Four), 12), (FullHouse, 25)]).choices(&Dice::new([Four; 5]));
+    let choices = card(&[(Yacht, 50), (Upper(Four), 12), (FullHouse, 25)])
+        .choices(&Dice::new([Four; 5]))
+        .collect::<Vec<_>>();
     assert_eq!(
         choices,
         vec![
@@ -68,7 +73,9 @@ fn a_joker_takes_a_zero_in_the_upper_boxes_once_the_lower_are_full() {
         .map(|&category| (category, 0))
         .collect();
     filled.push((Upper(Six), 18));
-    let choices = card(&filled).choices(&Dice::new([Six; 5]));
+    let choices = card(&filled)
+        .choices(&Dice::new([Six; 5]))
+        .collect::<Vec<_>>();
     let zero = |face| Choice {
         category: Upper(face),
         points: 0,
@@ -82,7 +89,9 @@ fn a_joker_takes_a_zero_in_the_upper_boxes_once_the_lower_are_full() {
 
 #[test]
 fn a_yacht_scored_zero_still_makes_a_joker_but_earns_no_bonus() {
-    let choices = card(&[(Yacht, 0), (Upper(Two), 4)]).choices(&Dice::new([Two; 5]));
+    let choices = card(&[(Yacht, 0), (Upper(Two), 4)])
+        .choices(&Dice::new([Two; 5]))
+        .collect::<Vec<_>>();
     let straight = choices.iter().find(|c| c.category == LargeStraight);
     assert_eq!(
         straight,
