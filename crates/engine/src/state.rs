@@ -19,6 +19,12 @@ impl Boxes {
         Boxes(self.0 | 1 << category.place())
     }
 
+    /// The boxes not in the set.
+    #[must_use]
+    pub fn others(self) -> Boxes {
+        Boxes(!self.0 & ((1 << 13) - 1))
+    }
+
     /// How many boxes are in the set.
     pub fn count(self) -> usize {
         self.0.count_ones() as usize
@@ -81,9 +87,7 @@ impl State {
     /// The open boxes the dice may go in. A Joker must go in its upper box if open; else in an
     /// open lower box; else in an open upper box.
     fn allowed(self, dice: &Dice) -> Boxes {
-        let open = Category::all()
-            .filter(|&category| self.is_open(category))
-            .fold(Boxes::default(), Boxes::with);
+        let open = self.filled.others();
         if !self.is_joker(dice) {
             return open;
         }
