@@ -1,9 +1,9 @@
 //! The odds of the dice: how likely a goal, such as at least three 6s, is made by the end of the
 //! turn, playing for it alone. Counted exactly, as whole numbers of the ways the dice can fall.
 
-use crate::rolls::{ByHand, ByHold, HANDS, HOLDS, Outcome, ROLLS};
 use std::collections::BTreeMap;
 
+use crate::rolls::{ByHand, ByHold, HANDS, HOLDS, Outcome, ROLLS};
 use crate::state::State;
 use crate::{Category, Dice, Face, ScoreCard};
 
@@ -26,13 +26,33 @@ impl Chance {
     }
 }
 
+/// What a goal is: what the dice must show by the end of the turn.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Target {
+    /// At least so many dice of a face, as an upper box needs.
+    AtLeast { face: Face, count: u16 },
+    /// Dice a card in this state can score in a box for points: a Yacht as a Joker only where the
+    /// Joker may go.
+    Made { category: Category, state: State },
+}
+
+impl Target {
+    pub fn is_reached_by(self, dice: &Dice) -> bool {
+        match self {
+            Target::AtLeast { face, count } => dice.count(face) >= count,
+            Target::Made { category, state } => state
+                .choices(dice)
+                .any(|choice| choice.category == category && choice.points > 0),
+        }
+    }
+}
+
 /// A goal the dice can be rolled for, with how many ways each hand and hold makes it by the end
 /// of the turn, holding at each roll what makes it likeliest. With r rolls to come, the ways are
 /// counted out of the 6^(5r) ways all five dice can fall over them, the dice held included, so
 /// that every hold counts out of the same.
 pub struct Goal {
-    /// Whether a hand makes the goal: what the goal is.
-    made: Box<dyn Fn(&Dice) -> bool>,
+    target: Target,
     /// For each hand, the ways by the rolls left: `[0]` once the last roll is done, 1 if it makes
     /// the goal, then 1 and 2.
     hand_ways: [ByHand<u64>; 3],
@@ -44,10 +64,10 @@ pub struct Goal {
 }
 
 impl Goal {
-    /// The goal the hands that pass `made` make, its ways counted.
-    pub fn new(made: impl Fn(&Dice) -> bool + 'static) -> Goal {
+    /// The goal of a target, its ways counted.
+    pub fn new(target: Target) -> Goal {
         let mut goal = Goal {
-            made: Box::new(made),
+            target,
             hand_ways: [[0; HANDS]; 3],
             hold_ways: [[0; HOLDS]; 2],
             turn_ways: 0,
@@ -62,7 +82,7 @@ impl Goal {
         // Once the last roll is done, a hand makes the goal or doesn't
         if rolls_left == 0 {
             for (ways, dice) in self.hand_ways[0].iter_mut().zip(&ROLLS.hands) {
-                *ways = u64::from((self.made)(dice));
+                *ways = u64::from(self.target.is_reached_by(dice));
             }
             return;
         }
@@ -83,6 +103,10 @@ impl Goal {
         for (hold, hold_ways) in self.hold_ways[rolls_left - 1].iter_mut().enumerate() {
             *hold_ways = ways(outcome_ways, ROLLS.outcomes(hold), ROLLS.holds[hold].len());
         }
+    }
+
+    pub fn target(&self) -> Target {
+        self.target
     }
 
     /// The chance of making the goal this turn, from its start.
@@ -134,6 +158,7 @@ fn chance(ways: u64, rolls: usize) -> Chance {
 /// holding what makes it likeliest. For an upper box, how many of its face that means.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct BoxChance {
+    pub category: Category,
     pub holding: Chance,
     pub best: Chance,
     pub at_least: Option<u16>,
@@ -179,6 +204,7 @@ impl BoxOdds {
         rolls_left: usize,
     ) -> BoxChance {
         let chance = |goal: &Goal, at_least| BoxChance {
+            category,
             holding: goal.holding(dice, held, rolls_left),
             best: goal.best(dice, rolls_left),
             at_least,
@@ -198,14 +224,10 @@ impl BoxOdds {
 
 /// The goals of an upper box: at least 3, 4 and 5 of its face.
 fn at_least(face: Face) -> [Goal; 3] {
-    [3, 4, 5].map(|least| Goal::new(move |dice| dice.count(face) >= least))
+    [3, 4, 5].map(|count| Goal::new(Target::AtLeast { face, count }))
 }
 
 /// The goal of a lower box: dice the card can score in it for points.
 fn made(state: State, category: Category) -> Goal {
-    Goal::new(move |dice| {
-        state
-            .choices(dice)
-            .any(|choice| choice.category == category && choice.points > 0)
-    })
+    Goal::new(Target::Made { category, state })
 }
