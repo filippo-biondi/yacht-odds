@@ -164,34 +164,30 @@ pub struct BoxChance {
 /// of its face, as the bonus needs, or four or five once three are held; a lower box, by dice the
 /// card can score in it for points, so a Yacht as a Joker only where the Joker may go.
 pub struct BoxOdds {
-    /// For each open upper box, by its face: at least 3, 4 and 5 of the face.
-    upper: BTreeMap<Face, [Goal; 3]>,
-    /// For each open lower box: being made.
-    lower: BTreeMap<Category, Goal>,
+    /// For each open box, its goals, the easiest first: at least 3, 4 and 5 of its face for an
+    /// upper box, being made for a lower one.
+    goals: BTreeMap<Category, Vec<Goal>>,
 }
 
 impl BoxOdds {
     /// Counts the goals of each open box of a card.
     pub fn new(card: &ScoreCard) -> BoxOdds {
         let state = card.state();
-        let open = |category| card.is_open(category);
-        let upper = Face::ALL
-            .into_iter()
-            .filter(|&face| open(Category::Upper(face)));
-        let lower = Category::LOWER
-            .into_iter()
-            .filter(|&category| open(category));
+        let goals = |category| match category {
+            Category::Upper(face) => [3, 4, 5]
+                .map(|count| Goal::new(Target::AtLeast { face, count }))
+                .into(),
+            _ => vec![Goal::new(Target::Made { category, state })],
+        };
+        let open = Category::all().filter(|&category| card.is_open(category));
         BoxOdds {
-            upper: upper.map(|face| (face, at_least(face))).collect(),
-            lower: lower
-                .map(|category| (category, made(state, category)))
-                .collect(),
+            goals: open.map(|category| (category, goals(category))).collect(),
         }
     }
 
     /// The chance of making an open box from these dice, held as they are, with these rolls left:
-    /// 3 before the first roll, 0 once the last is done. For an upper box, the chance of the fewest
-    /// of its face the dice held don't make already.
+    /// 3 before the first roll, 0 once the last is done. Of the box's goals, the first the dice held
+    /// don't make for sure, or the last if they make even that.
     pub fn chance(
         &self,
         category: Category,
@@ -199,31 +195,19 @@ impl BoxOdds {
         held: &[Face],
         rolls_left: usize,
     ) -> BoxChance {
-        let chance = |goal: &Goal, at_least| BoxChance {
+        let goals = &self.goals[&category];
+        let not_sure = goals
+            .iter()
+            .find(|goal| !goal.holding(dice, held, rolls_left).is_sure());
+        let goal = not_sure.unwrap_or_else(|| goals.last().expect("a box has a goal"));
+        BoxChance {
             category,
             holding: goal.holding(dice, held, rolls_left),
             best: goal.best(dice, rolls_left),
-            at_least,
-        };
-        match category {
-            Category::Upper(face) => {
-                let goals = &self.upper[&face];
-                // The first the dice held don't make for sure; the five, if they make even that
-                let sure = |goal: &Goal| goal.holding(dice, held, rolls_left).is_sure();
-                let first = goals.iter().position(|goal| !sure(goal)).unwrap_or(2);
-                chance(&goals[first], Some(3 + first as u16))
-            }
-            _ => chance(&self.lower[&category], None),
+            at_least: match goal.target() {
+                Target::AtLeast { count, .. } => Some(count),
+                Target::Made { .. } => None,
+            },
         }
     }
-}
-
-/// The goals of an upper box: at least 3, 4 and 5 of its face.
-fn at_least(face: Face) -> [Goal; 3] {
-    [3, 4, 5].map(|count| Goal::new(Target::AtLeast { face, count }))
-}
-
-/// The goal of a lower box: dice the card can score in it for points.
-fn made(state: State, category: Category) -> Goal {
-    Goal::new(Target::Made { category, state })
 }
