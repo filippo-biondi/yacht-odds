@@ -73,3 +73,12 @@ fn counts_none_where_the_dice_score_nothing() {
     assert_eq!(counted(Yacht, [1, 2, 3, 4, 6]), [0; 5]);
     assert_eq!(counted(Upper(Six), [1, 2, 3, 4, 5]), [0; 5]);
 }
+
+#[test]
+fn dice_that_dont_make_the_box_count_none() {
+    assert_eq!(counted(ThreeOfAKind, [2, 2, 3, 4, 5]), [0; 5]);
+    assert_eq!(counted(FullHouse, [2, 2, 3, 3, 5]), [0; 5]);
+    assert_eq!(counted(SmallStraight, [1, 2, 3, 5, 6]), [0; 5]);
+    assert_eq!(counted(Yacht, [4, 4, 4, 4, 2]), [0; 5]);
+    assert_eq!(counted(Upper(Six), [2, 3, 4, 5, 1]), [0; 5]);
+}

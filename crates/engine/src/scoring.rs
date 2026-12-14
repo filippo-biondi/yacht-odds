@@ -44,7 +44,10 @@ pub fn scoring_dice(category: Category, dice: &Dice, joker: bool) -> [bool; 5] {
     if joker {
         return [true; 5];
     }
-    let scoring = match category {
+    if dice.score(category) == 0 {
+        return [false; 5];
+    }
+    match category {
         Upper(counted) => dice.map(|face| face == counted),
         // The dice alike, not the others they score with
         ThreeOfAKind | FourOfAKind => {
@@ -59,17 +62,5 @@ pub fn scoring_dice(category: Category, dice: &Dice, joker: bool) -> [bool; 5] {
         FullHouse => dice.map(|face| matches!(dice.count(face), 2 | 3)),
         Yacht => dice.map(|face| face == dice[0]),
         Chance => [true; 5],
-    };
-    // Fewer than the box needs: the dice don't make it
-    let needed = match category {
-        Upper(_) => 1,
-        ThreeOfAKind => 3,
-        FourOfAKind | SmallStraight => 4,
-        FullHouse | LargeStraight | Yacht | Chance => 5,
-    };
-    if scoring.iter().filter(|&&scores| scores).count() < needed {
-        [false; 5]
-    } else {
-        scoring
     }
 }
