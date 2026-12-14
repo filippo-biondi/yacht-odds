@@ -37,6 +37,14 @@ pub enum Target {
 }
 
 impl Target {
+    /// How many of its face the target needs: for an upper box only.
+    pub fn at_least(self) -> Option<u16> {
+        match self {
+            Target::AtLeast { count, .. } => Some(count),
+            Target::Made { .. } => None,
+        }
+    }
+
     pub fn is_reached_by(self, dice: &Dice) -> bool {
         match self {
             Target::AtLeast { face, count } => dice.count(face) >= count,
@@ -110,28 +118,22 @@ impl Goal {
     }
 
     /// The chance of making the goal this turn, from its start.
-    pub fn turn(&self) -> Chance {
+    pub fn chance(&self) -> Chance {
         chance(self.turn_ways, 3)
     }
 
-    /// The chance holding the dice held, with these rolls left, 0 to 3: once the last roll is done,
-    /// whether the dice make it; before the first, the turn's.
-    pub fn holding(&self, dice: &Dice, held: &[Face], rolls_left: usize) -> Chance {
+    /// The chance holding the dice held, with these rolls left, 0 to 2: once the last roll is done,
+    /// whether the dice make it.
+    pub fn chance_holding(&self, dice: &Dice, held: &[Face], rolls_left: usize) -> Chance {
         match rolls_left {
             0 => chance(self.hand_ways[0][ROLLS.hand(dice)], 0),
-            // Nothing held yet
-            3 => self.turn(),
             _ => chance(self.hold_ways[rolls_left - 1][ROLLS.hold(held)], rolls_left),
         }
     }
 
-    /// The chance holding what makes it likeliest, with these rolls left, 0 to 3: before the first
-    /// roll, the turn's.
-    pub fn best(&self, dice: &Dice, rolls_left: usize) -> Chance {
-        match rolls_left {
-            3 => self.turn(),
-            _ => chance(self.hand_ways[rolls_left][ROLLS.hand(dice)], rolls_left),
-        }
+    /// The chance holding what makes it likeliest, with these rolls left, 0 to 2.
+    pub fn chance_with(&self, dice: &Dice, rolls_left: usize) -> Chance {
+        chance(self.hand_ways[rolls_left][ROLLS.hand(dice)], rolls_left)
     }
 }
 
@@ -155,8 +157,8 @@ fn chance(ways: u64, rolls: usize) -> Chance {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct BoxChance {
     pub category: Category,
-    pub holding: Chance,
-    pub best: Chance,
+    pub chance_holding: Chance,
+    pub best_chance: Chance,
     pub at_least: Option<u16>,
 }
 
@@ -185,9 +187,21 @@ impl BoxOdds {
         }
     }
 
-    /// The chance of making an open box from these dice, held as they are, with these rolls left:
-    /// 3 before the first roll, 0 once the last is done. Of the box's goals, the first the dice held
-    /// don't make for sure, or the last if they make even that.
+    /// The chance of making an open box this turn, from its start: of the box's goals, the easiest,
+    /// as nothing is held yet.
+    pub fn turn_chance(&self, category: Category) -> BoxChance {
+        let goal = &self.goals[&category][0];
+        BoxChance {
+            category,
+            chance_holding: goal.chance(),
+            best_chance: goal.chance(),
+            at_least: goal.target().at_least(),
+        }
+    }
+
+    /// The chance of making an open box from these dice, held as they are, with these rolls left,
+    /// 0 to 2: of the box's goals, the first the dice held don't make for sure, or the last if they
+    /// make even that.
     pub fn chance(
         &self,
         category: Category,
@@ -198,16 +212,13 @@ impl BoxOdds {
         let goals = &self.goals[&category];
         let not_sure = goals
             .iter()
-            .find(|goal| !goal.holding(dice, held, rolls_left).is_sure());
+            .find(|goal| !goal.chance_holding(dice, held, rolls_left).is_sure());
         let goal = not_sure.unwrap_or_else(|| goals.last().expect("a box has a goal"));
         BoxChance {
             category,
-            holding: goal.holding(dice, held, rolls_left),
-            best: goal.best(dice, rolls_left),
-            at_least: match goal.target() {
-                Target::AtLeast { count, .. } => Some(count),
-                Target::Made { .. } => None,
-            },
+            chance_holding: goal.chance_holding(dice, held, rolls_left),
+            best_chance: goal.chance_with(dice, rolls_left),
+            at_least: goal.target().at_least(),
         }
     }
 }
