@@ -138,12 +138,16 @@ fn the_turn_ends_where_perfect_play_expects_on_average() {
             analysis.expected_with(&dice, 1),
         ),
     ] {
-        for ending in &endings {
-            assert_eq!(ending.chance.out_of, out_of, "every way ends somewhere");
-        }
-        let average: f64 = endings
+        let ways: u64 = ROLLS
+            .hands
             .iter()
-            .map(|ending| ending.chance.value() * analysis.expected_after(ending.choice))
+            .map(|dice| endings.chance(dice).ways)
+            .sum();
+        assert_eq!(ways, out_of, "every way ends somewhere");
+        let average: f64 = ROLLS
+            .hands
+            .iter()
+            .map(|dice| endings.chance(dice).value() * analysis.expected_with(dice, 0))
             .sum();
         assert!((average - expected).abs() < 1e-6, "{average} {expected}");
     }
@@ -154,8 +158,15 @@ fn after_the_last_roll_the_turn_ends_in_the_best_choice() {
     let analysis = Analysis::new(&VALUES, &midgame());
     let dice = Dice::new([Four; 5]);
     let endings = analysis.endings_with(&dice, 0);
-    assert_eq!(endings.len(), 1);
-    assert_eq!(endings[0].dice, dice);
-    assert_eq!(endings[0].choice, analysis.best_choice(&dice));
-    assert!(endings[0].chance.is_sure());
+    assert!(endings.chance(&dice).is_sure());
+    let aims = endings.aims();
+    assert_eq!(aims.len(), 1);
+    assert!(aims[&analysis.best_choice(&dice).category].is_sure());
+}
+
+#[test]
+fn the_aims_share_every_way_the_turn_can_go() {
+    let aims = Analysis::new(&VALUES, &midgame()).endings().aims();
+    let ways: u64 = aims.values().map(|chance| chance.ways).sum();
+    assert_eq!(ways, 6u64.pow(15));
 }

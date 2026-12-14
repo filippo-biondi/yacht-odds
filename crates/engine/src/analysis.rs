@@ -1,10 +1,12 @@
 //! A card's turn, analysed for perfect play: what the dice, a hold or a choice are worth, in final
 //! score expected.
 
+use std::collections::BTreeMap;
+
 use crate::odds::Chance;
 use crate::rolls::{ByHand, HANDS, ROLLS};
 use crate::solver::{StateValues, Turn};
-use crate::{Choice, Dice, Face, ScoreCard};
+use crate::{Category, Choice, Dice, Face, ScoreCard};
 
 pub struct Analysis<'a> {
     values: &'a StateValues,
@@ -13,13 +15,12 @@ pub struct Analysis<'a> {
     turn: Turn,
 }
 
-/// A way perfect play ends the turn: the dice it ends with, the choice it scores them in, and how
-/// likely it is.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Ending {
-    pub dice: Dice,
-    pub choice: Choice,
-    pub chance: Chance,
+/// Where perfect play ends the turn: for each hand, the ways it ends with it and the box it scores
+/// it in, all out of the same ways the dice can fall.
+pub struct Endings {
+    ways: ByHand<u64>,
+    categories: ByHand<Category>,
+    out_of: u64,
 }
 
 impl<'a> Analysis<'a> {
@@ -73,7 +74,7 @@ impl<'a> Analysis<'a> {
 
     /// Where perfect play ends the turn from its start, out of the 6^15 ways the dice of its 3
     /// rolls can fall.
-    pub fn endings(&self) -> Vec<Ending> {
+    pub fn endings(&self) -> Endings {
         // The turn's first roll, of all five dice, leaves 2
         let mut hands: ByHand<u64> = [0; HANDS];
         for (hand, ways) in ROLLS.rolled_ways(ROLLS.hold(&[])) {
@@ -84,15 +85,15 @@ impl<'a> Analysis<'a> {
 
     /// Where perfect play ends the turn from these dice with these rolls left, 0 to 2, out of the
     /// 6^(5 × rolls left) ways the dice can fall.
-    pub fn endings_with(&self, dice: &Dice, rolls_left: usize) -> Vec<Ending> {
+    pub fn endings_with(&self, dice: &Dice, rolls_left: usize) -> Endings {
         let mut hands: ByHand<u64> = [0; HANDS];
         hands[ROLLS.hand(dice)] = 1;
         self.endings_from(hands, rolls_left)
     }
 
     /// Where perfect play ends the turn from some hands, by the ways each comes about, with these
-    /// rolls left: each hand it ends with, by the hands' order.
-    fn endings_from(&self, mut hands: ByHand<u64>, rolls_left: usize) -> Vec<Ending> {
+    /// rolls left.
+    fn endings_from(&self, mut hands: ByHand<u64>, rolls_left: usize) -> Endings {
         // The ways the turn ends with each hand
         let mut ended: ByHand<u64> = [0; HANDS];
         for rolls in (0..=rolls_left).rev() {
@@ -111,14 +112,39 @@ impl<'a> Analysis<'a> {
             }
             hands = rolled;
         }
-        // Every way the dice can fall ends the turn somewhere
-        let out_of = ended.iter().sum();
-        let ending = |(hand, ways)| Ending {
-            dice: ROLLS.hands[hand],
-            choice: self.turn.best_choice(hand),
-            chance: Chance { ways, out_of },
-        };
-        let ends = ended.into_iter().enumerate().filter(|&(_, ways)| ways > 0);
-        ends.map(ending).collect()
+        Endings {
+            ways: ended,
+            categories: std::array::from_fn(|hand| self.turn.best_choice(hand).category),
+            // Every way the dice can fall ends the turn somewhere
+            out_of: ended.iter().sum(),
+        }
+    }
+}
+
+impl Endings {
+    /// How likely the turn ends with these dice, in any order.
+    pub fn chance(&self, dice: &Dice) -> Chance {
+        Chance {
+            ways: self.ways[ROLLS.hand(dice)],
+            out_of: self.out_of,
+        }
+    }
+
+    /// The boxes the turn can end in, each with its chance, whatever the dice and points.
+    pub fn aims(&self) -> BTreeMap<Category, Chance> {
+        let mut aims = BTreeMap::new();
+        let ends = self
+            .categories
+            .iter()
+            .zip(self.ways)
+            .filter(|&(_, ways)| ways > 0);
+        for (&category, ways) in ends {
+            let no_ways = Chance {
+                ways: 0,
+                out_of: self.out_of,
+            };
+            aims.entry(category).or_insert(no_ways).ways += ways;
+        }
+        aims
     }
 }
