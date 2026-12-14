@@ -8,13 +8,13 @@ use std::sync::LazyLock;
 use crate::dice::{Counts, counts};
 use crate::{Dice, Face};
 
-/// A hand that rolling the dice not held can give: in `ways` of the ways the dice rolled can fall,
-/// which makes its chance.
+/// A hand that rolling the dice not held can give: in `ways` of the 6^5 ways all five dice can fall,
+/// the dice held falling in their 6 ways each too, so that a roll counts out of the same 6^5 ways
+/// whatever is held.
 #[derive(Clone, Copy, Debug)]
 pub struct Outcome {
     pub hand: HandIndex,
     pub ways: u32,
-    pub chance: f64,
 }
 
 /// How many hands there are: the sets of five faces, in no order.
@@ -88,18 +88,16 @@ impl Rolls {
     }
 
     /// The hands that rolling the dice not held gives: the held dice with each set of faces the
-    /// others can show, in as many ways as those faces can fall in order.
+    /// others can show, in as many ways as those faces can fall in order, times the held dice's.
     fn roll(&self, held: &[Face]) -> Vec<Outcome> {
         let rolled = 5 - held.len();
-        let all = 6u32.pow(rolled as u32);
         let sets = sorted_sets(rolled..=rolled);
         let outcome = |set: Vec<Face>| {
             let hand: [Face; 5] = [held, &set].concat().try_into().expect("five dice");
-            let ways = orders(&set);
+            let ways = orders(&set) * 6u32.pow(held.len() as u32);
             Outcome {
                 hand: self.hand(&Dice::new(hand)),
                 ways,
-                chance: f64::from(ways) / f64::from(all),
             }
         };
         sets.map(outcome).collect()
@@ -134,15 +132,6 @@ impl Rolls {
     /// The hands that rolling the dice not in a hold gives.
     pub fn outcomes(&self, hold: HoldIndex) -> &[Outcome] {
         &self.outcomes[hold]
-    }
-
-    /// The hands that rolling the dice not in a hold gives, each with the ways it comes about out
-    /// of all five dice: the dice held fall in their 6 ways each too, so that a roll counts out of
-    /// the same 6^5 ways, whatever is held.
-    pub fn rolled_ways(&self, hold: HoldIndex) -> impl Iterator<Item = (HandIndex, u64)> + '_ {
-        let held_ways = 6u64.pow(self.holds[hold].len() as u32);
-        let ways = move |outcome: &Outcome| (outcome.hand, u64::from(outcome.ways) * held_ways);
-        self.outcomes(hold).iter().map(ways)
     }
 
     /// The different holds a hand can make.

@@ -3,7 +3,8 @@
 
 use std::collections::BTreeMap;
 
-use crate::rolls::{ByHand, ByHold, HANDS, HOLDS, HoldIndex, ROLLS};
+use crate::play::BestPlay;
+use crate::rolls::ROLLS;
 use crate::state::State;
 use crate::{Category, Dice, Face, ScoreCard};
 
@@ -61,55 +62,25 @@ impl Target {
 /// that every hold counts out of the same.
 pub struct Goal {
     target: Target,
-    /// For each hand, the ways by the rolls left: `[0]` once the last roll is done, 1 if it makes
-    /// the goal, then 1 and 2.
-    hand_ways: [ByHand<u64>; 3],
-    /// For each hold, the ways by the rolls left before the roll: `[0]` with 1, `[1]` with 2.
-    hold_ways: [ByHold<u64>; 2],
-    /// The ways from the start of the turn, before the first roll: out of the 6^15 ways the dice
-    /// can fall over its three rolls.
-    turn_ways: u64,
+    /// The ways of the hands and holds, played for the most.
+    play: BestPlay,
 }
 
 impl Goal {
-    /// The goal of a target, its ways counted.
+    /// The goal of a target, its ways counted: once the last roll is done, a hand makes it in its
+    /// one way, or doesn't.
     pub fn new(target: Target) -> Goal {
-        let mut goal = Goal {
-            target,
-            hand_ways: [[0; HANDS]; 3],
-            hold_ways: [[0; HOLDS]; 2],
-            turn_ways: 0,
-        };
-        goal.count_hands(2);
-        goal.turn_ways = ways(&goal.hand_ways[2], ROLLS.hold(&[]));
-        goal
-    }
-
-    /// Counts the ways of the hands with these rolls left, after the hands with a roll less.
-    fn count_hands(&mut self, rolls_left: usize) {
-        // Once the last roll is done, a hand makes the goal or doesn't
-        if rolls_left == 0 {
-            for (ways, dice) in self.hand_ways[0].iter_mut().zip(&ROLLS.hands) {
-                *ways = u64::from(self.target.is_reached_by(dice));
+        let ways = |dice: Dice| {
+            if target.is_reached_by(&dice) {
+                1.0
+            } else {
+                0.0
             }
-            return;
-        }
-        self.count_hands(rolls_left - 1);
-        self.count_holds(rolls_left);
-        // A hand, in those of its likeliest hold
-        let hold_ways = &self.hold_ways[rolls_left - 1];
-        for (hand, ways) in self.hand_ways[rolls_left].iter_mut().enumerate() {
-            let each = ROLLS.holds_of(hand).iter().map(|&hold| hold_ways[hold]);
-            *ways = each.max().expect("a hand holds at least none of its dice");
-        }
-    }
-
-    /// Counts the ways of the holds with these rolls left before the roll: a hold makes the goal in
-    /// the ways of the hands it rolls to, which have a roll less.
-    fn count_holds(&mut self, rolls_left: usize) {
-        let outcome_ways = &self.hand_ways[rolls_left - 1];
-        for (hold, hold_ways) in self.hold_ways[rolls_left - 1].iter_mut().enumerate() {
-            *hold_ways = ways(outcome_ways, hold);
+        };
+        let last = ROLLS.hands.map(ways);
+        Goal {
+            target,
+            play: BestPlay::new(last),
         }
     }
 
@@ -119,35 +90,28 @@ impl Goal {
 
     /// The chance of making the goal this turn, from its start.
     pub fn chance(&self) -> Chance {
-        chance(self.turn_ways, 3)
+        chance(self.play.before_first_roll(), 3)
     }
 
     /// The chance holding the dice held, with these rolls left, 0 to 2: once the last roll is done,
     /// whether the dice make it.
     pub fn chance_holding(&self, dice: &Dice, held: &[Face], rolls_left: usize) -> Chance {
         match rolls_left {
-            0 => chance(self.hand_ways[0][ROLLS.hand(dice)], 0),
-            _ => chance(self.hold_ways[rolls_left - 1][ROLLS.hold(held)], rolls_left),
+            0 => chance(self.play.hand(0, ROLLS.hand(dice)), 0),
+            _ => chance(self.play.hold(rolls_left, ROLLS.hold(held)), rolls_left),
         }
     }
 
     /// The chance holding what makes it likeliest, with these rolls left, 0 to 2.
     pub fn chance_with(&self, dice: &Dice, rolls_left: usize) -> Chance {
-        chance(self.hand_ways[rolls_left][ROLLS.hand(dice)], rolls_left)
+        chance(self.play.hand(rolls_left, ROLLS.hand(dice)), rolls_left)
     }
 }
 
-/// The ways holding a hold and rolling the other dice makes the goal, each hand it rolls to
-/// counting as many ways as it comes about times its own.
-fn ways(outcome_ways: &[u64], hold: HoldIndex) -> u64 {
-    let rolled = ROLLS.rolled_ways(hold);
-    rolled.map(|(hand, ways)| ways * outcome_ways[hand]).sum()
-}
-
-/// So many ways out of the 6^(5r) ways five dice can fall over r rolls.
-fn chance(ways: u64, rolls: usize) -> Chance {
+/// So many ways, counted whole in an f64, out of the 6^(5r) ways five dice can fall over r rolls.
+fn chance(ways: f64, rolls: usize) -> Chance {
     Chance {
-        ways,
+        ways: ways as u64,
         out_of: 6u64.pow(5 * rolls as u32),
     }
 }

@@ -9,14 +9,10 @@ fn counts_hands_and_holds() {
 }
 
 #[test]
-fn each_hold_rolls_to_chances_summing_to_one() {
+fn each_hold_rolls_to_every_way_five_dice_can_fall() {
     for (hold, held) in ROLLS.holds.iter().enumerate() {
-        let outcomes = ROLLS.outcomes(hold);
-        let chance: f64 = outcomes.iter().map(|o| o.chance).sum();
-        assert!((chance - 1.0).abs() < 1e-12, "{held:?}: {chance}");
-        // And the ways count every way the dice not held can fall
-        let ways: u32 = outcomes.iter().map(|o| o.ways).sum();
-        assert_eq!(ways, 6u32.pow(5 - held.len() as u32));
+        let ways: u32 = ROLLS.outcomes(hold).iter().map(|o| o.ways).sum();
+        assert_eq!(ways, 7776, "{held:?}");
     }
 }
 
@@ -24,7 +20,8 @@ fn each_hold_rolls_to_chances_summing_to_one() {
 fn rolling_one_die_gives_six_hands_alike() {
     let outcomes = ROLLS.outcomes(ROLLS.hold(&[Six, Six, Six, Six]));
     assert_eq!(outcomes.len(), 6);
-    assert!(outcomes.iter().all(|o| o.ways == 1));
+    // Each in the 6^4 ways the four held can fall
+    assert!(outcomes.iter().all(|o| o.ways == 1296));
 }
 
 #[test]

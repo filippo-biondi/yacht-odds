@@ -79,8 +79,11 @@ fn a_turn_is_worth_its_first_roll_on_average() {
     let analysis = Analysis::new(&VALUES, &midgame());
     let first_roll = ROLLS.outcomes(ROLLS.hold(&[])).iter();
     let average: f64 = first_roll
-        .map(|outcome| outcome.chance * analysis.expected_with(&ROLLS.hands[outcome.hand], 2))
-        .sum();
+        .map(|outcome| {
+            f64::from(outcome.ways) * analysis.expected_with(&ROLLS.hands[outcome.hand], 2)
+        })
+        .sum::<f64>()
+        / 7776.0;
     assert!((analysis.expected() - average).abs() < 1e-9);
     // And holding all five is the same as not rolling
     let dice = Dice::new([Three, Three, Three, Five, Five]);

@@ -6,6 +6,7 @@ pub mod card;
 pub mod category;
 pub mod dice;
 pub mod odds;
+pub mod play;
 pub mod rolls;
 pub mod scoring;
 pub mod solver;

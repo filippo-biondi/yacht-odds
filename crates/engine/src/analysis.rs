@@ -76,8 +76,8 @@ impl<'a> Analysis<'a> {
     pub fn endings(&self) -> Endings {
         // The turn's first roll, of all five dice, leaves 2
         let mut hands: ByHand<u64> = [0; HANDS];
-        for (hand, ways) in ROLLS.rolled_ways(ROLLS.hold(&[])) {
-            hands[hand] = ways;
+        for outcome in ROLLS.outcomes(ROLLS.hold(&[])) {
+            hands[outcome.hand] = u64::from(outcome.ways);
         }
         self.endings_from(hands, 2)
     }
@@ -104,8 +104,8 @@ impl<'a> Analysis<'a> {
                     ended[hand] += ways * 6u64.pow(5 * rolls as u32);
                 } else {
                     let hold = self.turn.best_hold(rolls, hand);
-                    for (next, each) in ROLLS.rolled_ways(hold) {
-                        rolled[next] += ways * each;
+                    for outcome in ROLLS.outcomes(hold) {
+                        rolled[outcome.hand] += ways * u64::from(outcome.ways);
                     }
                 }
             }
