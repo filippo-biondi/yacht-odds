@@ -26,8 +26,7 @@ pub struct Endings {
 impl<'a> Analysis<'a> {
     /// Solves the turn of a card, from the values of the states after it.
     pub fn new(values: &'a StateValues, card: &ScoreCard) -> Analysis<'a> {
-        let mut turn = Turn::new(card.state());
-        turn.solve(values);
+        let turn = Turn::new(card.state(), values);
         Analysis {
             values,
             total: f64::from(card.total()),

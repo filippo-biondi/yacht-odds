@@ -14,9 +14,7 @@ fn main() {
     let state = ScoreCard::default().state();
     let start = Instant::now();
     for _ in 0..500 {
-        let mut turn = Turn::new(state);
-        turn.solve(&values);
-        std::hint::black_box(turn.ev());
+        std::hint::black_box(Turn::new(state, &values).ev());
     }
     println!(
         "µs per turn, empty card: {:.1}",

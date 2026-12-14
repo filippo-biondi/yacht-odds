@@ -41,36 +41,39 @@ pub struct Turn {
     /// For each hold, its expected value by the rolls left before the roll: `[0]` with 1, `[1]`
     /// with 2.
     hold_ev: [ByHold<f64>; 2],
-    /// For each hand, its best choice once the last roll is done: none until the turn is solved.
-    best_choice: ByHand<Option<Choice>>,
+    /// For each hand, its best choice once the last roll is done.
+    best_choice: ByHand<Choice>,
     /// For each hand, its best hold by the rolls left: `[0]` with 1, `[1]` with 2.
     best_hold: [ByHand<HoldIndex>; 2],
-    /// The turn's expected value, from its start: none until it's solved.
-    ev: Option<f64>,
+    /// The turn's expected value, from its start.
+    ev: f64,
 }
 
-/// What reading a turn's values before solving it says.
-const UNSOLVED: &str = "the turn is read before it's solved";
-
 impl Turn {
-    /// The turn of a state, its values not yet worked out: [`Turn::solve`] does.
-    pub fn new(state: State) -> Turn {
-        Turn {
+    /// Solves the turn of a state from the values of the states after it, working back from the
+    /// last roll: a hand is worth its best box, a hold the average of the hands it rolls to, and a
+    /// hand with rolls left its best hold.
+    pub fn new(state: State, values: &StateValues) -> Turn {
+        // Once the last roll is done, a hand is worth its best box
+        let mut hand_ev = [[0.0; HANDS]; 3];
+        let best_choice = std::array::from_fn(|hand| {
+            let (choice, ev) = best_box(values, state, &ROLLS.hands[hand]);
+            hand_ev[0][hand] = ev;
+            choice
+        });
+        let mut turn = Turn {
             state,
-            hand_ev: [[0.0; HANDS]; 3],
+            hand_ev,
             hold_ev: [[0.0; HOLDS]; 2],
-            best_choice: [None; HANDS],
+            best_choice,
             best_hold: [[0; HANDS]; 2],
-            ev: None,
+            ev: 0.0,
+        };
+        for rolls_left in 1..=2 {
+            turn.value_hands(rolls_left);
         }
-    }
-
-    /// Solves the turn from the values of the states after it, working back from the last roll: a
-    /// hand is worth its best box, a hold the average of the hands it rolls to, and a hand with
-    /// rolls left its best hold.
-    pub fn solve(&mut self, values: &StateValues) {
-        self.value_hands(values, 2);
-        self.ev = Some(average(&self.hand_ev[2], ROLLS.outcomes(ROLLS.hold(&[]))));
+        turn.ev = average(&turn.hand_ev[2], ROLLS.outcomes(ROLLS.hold(&[])));
+        turn
     }
 
     /// The state the turn is of.
@@ -78,19 +81,10 @@ impl Turn {
         self.state
     }
 
-    /// Values the hands with these rolls left, after the hands with a roll less.
-    fn value_hands(&mut self, values: &StateValues, rolls_left: usize) {
-        let state = self.state;
+    /// Values the hands with these rolls left, 1 or 2, and the holds before their roll, from the
+    /// hands with a roll less.
+    fn value_hands(&mut self, rolls_left: usize) {
         let rolls: &Rolls = &ROLLS;
-        if rolls_left == 0 {
-            for (hand, dice) in rolls.hands.iter().enumerate() {
-                let (choice, ev) = best_box(values, state, dice);
-                self.best_choice[hand] = Some(choice);
-                self.hand_ev[0][hand] = ev;
-            }
-            return;
-        }
-        self.value_hands(values, rolls_left - 1);
         let outcome_ev = &self.hand_ev[rolls_left - 1];
         for (hold, ev) in self.hold_ev[rolls_left - 1].iter_mut().enumerate() {
             *ev = average(outcome_ev, rolls.outcomes(hold));
@@ -107,59 +101,32 @@ impl Turn {
     }
 
     /// The turn's expected value, from its start.
-    ///
-    /// # Panics
-    ///
-    /// If the turn isn't solved yet.
     pub fn ev(&self) -> f64 {
-        self.ev.expect(UNSOLVED)
+        self.ev
     }
 
     /// What a hand is worth with these rolls left, 0 to 2.
-    ///
-    /// # Panics
-    ///
-    /// If the turn isn't solved yet.
     pub fn hand_ev(&self, rolls_left: usize, hand: HandIndex) -> f64 {
-        self.ev.expect(UNSOLVED);
         self.hand_ev[rolls_left][hand]
     }
 
     /// What holding these dice is worth with these rolls left, 1 or 2.
-    ///
-    /// # Panics
-    ///
-    /// If the turn isn't solved yet.
     pub fn hold_ev(&self, rolls_left: usize, hold: HoldIndex) -> f64 {
-        self.ev.expect(UNSOLVED);
         self.hold_ev[rolls_left - 1][hold]
     }
 
     /// A hand's best choice: of those worth the same, the first on the card.
-    ///
-    /// # Panics
-    ///
-    /// If the turn isn't solved yet.
     pub fn best_choice(&self, hand: HandIndex) -> Choice {
-        self.best_choice[hand].expect(UNSOLVED)
+        self.best_choice[hand]
     }
 
     /// A hand's best hold with these rolls left, 1 or 2: of holds worth the same, the one with
     /// fewer dice.
-    ///
-    /// # Panics
-    ///
-    /// If the turn isn't solved yet.
     pub fn best_hold(&self, rolls_left: usize, hand: HandIndex) -> HoldIndex {
-        self.ev.expect(UNSOLVED);
         self.best_hold[rolls_left - 1][hand]
     }
 
     /// Whether scoring a hand now is worth as much as rolling again: always, with no rolls left.
-    ///
-    /// # Panics
-    ///
-    /// If the turn isn't solved yet.
     pub fn should_stop(&self, rolls_left: usize, hand: HandIndex) -> bool {
         // Within rounding of the values, scoring now is as good
         rolls_left == 0 || self.hand_ev(0, hand) >= self.hand_ev(rolls_left, hand) - 1e-9
@@ -190,11 +157,7 @@ impl StateValues {
     pub fn solve() -> StateValues {
         let mut values = StateValues::zeros();
         for states in State::by_filled().into_iter().rev() {
-            let solve = |state: &State| {
-                let mut turn = Turn::new(*state);
-                turn.solve(&values);
-                turn.ev()
-            };
+            let solve = |state: &State| Turn::new(*state, &values).ev();
             #[cfg(feature = "parallel")]
             let evs: Vec<f64> = {
                 use rayon::prelude::*;
