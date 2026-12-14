@@ -12,7 +12,7 @@ use crate::{Dice, Face};
 /// which makes its chance.
 #[derive(Clone, Copy, Debug)]
 pub struct Outcome {
-    pub hand: usize,
+    pub hand: HandIndex,
     pub ways: u32,
     pub chance: f64,
 }
@@ -22,6 +22,12 @@ pub const HANDS: usize = 252;
 
 /// How many holds there are: the sets of none to five faces, in no order.
 pub const HOLDS: usize = 462;
+
+/// A hand's number: its place in [`Rolls::hands`].
+pub type HandIndex = usize;
+
+/// A hold's number: its place in [`Rolls::holds`].
+pub type HoldIndex = usize;
 
 /// One of something for each hand, by the hand's number.
 pub type ByHand<T> = [T; HANDS];
@@ -34,12 +40,12 @@ pub struct Rolls {
     pub hands: ByHand<Dice>,
     /// The 462 sets of dice that can be held, none to all five, each sorted.
     pub holds: ByHold<Vec<Face>>,
-    hand_index: HashMap<Counts, usize>,
-    hold_index: HashMap<Counts, usize>,
+    hand_index: HashMap<Counts, HandIndex>,
+    hold_index: HashMap<Counts, HoldIndex>,
     /// For each hold, the hands that rolling the other dice gives.
     outcomes: ByHold<Vec<Outcome>>,
     /// For each hand, the different holds it can make.
-    holds_of: ByHand<Vec<usize>>,
+    holds_of: ByHand<Vec<HoldIndex>>,
 }
 
 /// The tables, built on first use.
@@ -100,7 +106,7 @@ impl Rolls {
     }
 
     /// The different holds a hand can make, from none of its dice to all of them.
-    fn subsets(&self, hand: &Dice) -> Vec<usize> {
+    fn subsets(&self, hand: &Dice) -> Vec<HoldIndex> {
         // Each die is held or not: 32 subsets, some alike when faces repeat
         let mut subsets = vec![Vec::new()];
         for &face in hand.iter() {
@@ -109,29 +115,38 @@ impl Rolls {
                 .flat_map(|held: Vec<Face>| [held.clone(), [held, vec![face]].concat()])
                 .collect();
         }
-        let mut holds: Vec<usize> = subsets.iter().map(|held| self.hold(held)).collect();
+        let mut holds: Vec<HoldIndex> = subsets.iter().map(|held| self.hold(held)).collect();
         holds.sort_unstable();
         holds.dedup();
         holds
     }
 
     /// The index in [`Rolls::hands`] of five dice, in any order.
-    pub fn hand(&self, dice: &Dice) -> usize {
+    pub fn hand(&self, dice: &Dice) -> HandIndex {
         self.hand_index[&counts(&dice[..])]
     }
 
     /// The index in [`Rolls::holds`] of up to five dice, in any order.
-    pub fn hold(&self, faces: &[Face]) -> usize {
+    pub fn hold(&self, faces: &[Face]) -> HoldIndex {
         self.hold_index[&counts(faces)]
     }
 
     /// The hands that rolling the dice not in a hold gives.
-    pub fn outcomes(&self, hold: usize) -> &[Outcome] {
+    pub fn outcomes(&self, hold: HoldIndex) -> &[Outcome] {
         &self.outcomes[hold]
     }
 
+    /// The hands that rolling the dice not in a hold gives, each with the ways it comes about out
+    /// of all five dice: the dice held fall in their 6 ways each too, so that a roll counts out of
+    /// the same 6^5 ways, whatever is held.
+    pub fn rolled_ways(&self, hold: HoldIndex) -> impl Iterator<Item = (HandIndex, u64)> + '_ {
+        let held_ways = 6u64.pow(self.holds[hold].len() as u32);
+        let ways = move |outcome: &Outcome| (outcome.hand, u64::from(outcome.ways) * held_ways);
+        self.outcomes(hold).iter().map(ways)
+    }
+
     /// The different holds a hand can make.
-    pub fn holds_of(&self, hand: usize) -> &[usize] {
+    pub fn holds_of(&self, hand: HandIndex) -> &[HoldIndex] {
         &self.holds_of[hand]
     }
 }

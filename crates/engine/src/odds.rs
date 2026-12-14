@@ -3,7 +3,7 @@
 
 use std::collections::BTreeMap;
 
-use crate::rolls::{ByHand, ByHold, HANDS, HOLDS, Outcome, ROLLS};
+use crate::rolls::{ByHand, ByHold, HANDS, HOLDS, HoldIndex, ROLLS};
 use crate::state::State;
 use crate::{Category, Dice, Face, ScoreCard};
 
@@ -73,7 +73,7 @@ impl Goal {
             turn_ways: 0,
         };
         goal.count_hands(2);
-        goal.turn_ways = ways(&goal.hand_ways[2], ROLLS.outcomes(ROLLS.hold(&[])), 0);
+        goal.turn_ways = ways(&goal.hand_ways[2], ROLLS.hold(&[]));
         goal
     }
 
@@ -101,7 +101,7 @@ impl Goal {
     fn count_holds(&mut self, rolls_left: usize) {
         let outcome_ways = &self.hand_ways[rolls_left - 1];
         for (hold, hold_ways) in self.hold_ways[rolls_left - 1].iter_mut().enumerate() {
-            *hold_ways = ways(outcome_ways, ROLLS.outcomes(hold), ROLLS.holds[hold].len());
+            *hold_ways = ways(outcome_ways, hold);
         }
     }
 
@@ -135,15 +135,11 @@ impl Goal {
     }
 }
 
-/// The ways rolling the dice not held makes the goal, each hand it rolls to counting as many ways
-/// as it falls in times its own. The dice held fall in their 6 ways each too, so that a roll
-/// counts out of all five dice, whatever is held.
-fn ways(outcome_ways: &[u64], outcomes: &[Outcome], held: usize) -> u64 {
-    let rolled: u64 = outcomes
-        .iter()
-        .map(|outcome| u64::from(outcome.ways) * outcome_ways[outcome.hand])
-        .sum();
-    rolled * 6u64.pow(held as u32)
+/// The ways holding a hold and rolling the other dice makes the goal, each hand it rolls to
+/// counting as many ways as it comes about times its own.
+fn ways(outcome_ways: &[u64], hold: HoldIndex) -> u64 {
+    let rolled = ROLLS.rolled_ways(hold);
+    rolled.map(|(hand, ways)| ways * outcome_ways[hand]).sum()
 }
 
 /// So many ways out of the 6^(5r) ways five dice can fall over r rolls.

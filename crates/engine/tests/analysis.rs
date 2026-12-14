@@ -119,3 +119,43 @@ fn the_best_hold_and_choice_are_worth_what_the_dice_are() {
         }
     }
 }
+
+#[test]
+fn the_turn_ends_where_perfect_play_expects_on_average() {
+    let analysis = Analysis::new(&VALUES, &midgame());
+    let dice = Dice::new([Two, Five, Five, Three, Five]);
+    let all = |rolls: u32| 6u64.pow(5 * rolls);
+    for (endings, out_of, expected) in [
+        (analysis.endings(), all(3), analysis.expected()),
+        (
+            analysis.endings_with(&dice, 2),
+            all(2),
+            analysis.expected_with(&dice, 2),
+        ),
+        (
+            analysis.endings_with(&dice, 1),
+            all(1),
+            analysis.expected_with(&dice, 1),
+        ),
+    ] {
+        for ending in &endings {
+            assert_eq!(ending.chance.out_of, out_of, "every way ends somewhere");
+        }
+        let average: f64 = endings
+            .iter()
+            .map(|ending| ending.chance.value() * analysis.expected_after(ending.choice))
+            .sum();
+        assert!((average - expected).abs() < 1e-6, "{average} {expected}");
+    }
+}
+
+#[test]
+fn after_the_last_roll_the_turn_ends_in_the_best_choice() {
+    let analysis = Analysis::new(&VALUES, &midgame());
+    let dice = Dice::new([Four; 5]);
+    let endings = analysis.endings_with(&dice, 0);
+    assert_eq!(endings.len(), 1);
+    assert_eq!(endings[0].dice, dice);
+    assert_eq!(endings[0].choice, analysis.best_choice(&dice));
+    assert!(endings[0].chance.is_sure());
+}

@@ -1,7 +1,7 @@
 //! Perfect play: the choices that make the final score highest on average, valued by the points
 //! still to come.
 
-use crate::rolls::{ByHand, ByHold, HANDS, HOLDS, Outcome, ROLLS, Rolls};
+use crate::rolls::{ByHand, ByHold, HANDS, HOLDS, HandIndex, HoldIndex, Outcome, ROLLS, Rolls};
 use crate::state::State;
 use crate::{Choice, Dice};
 
@@ -41,6 +41,10 @@ pub struct Turn {
     /// For each hold, its expected value by the rolls left before the roll: `[0]` with 1, `[1]`
     /// with 2.
     hold_ev: [ByHold<f64>; 2],
+    /// For each hand, its best choice once the last roll is done: none until the turn is solved.
+    best_choice: ByHand<Option<Choice>>,
+    /// For each hand, its best hold by the rolls left: `[0]` with 1, `[1]` with 2.
+    best_hold: [ByHand<HoldIndex>; 2],
     /// The turn's expected value, from its start: none until it's solved.
     ev: Option<f64>,
 }
@@ -55,6 +59,8 @@ impl Turn {
             state,
             hand_ev: [[0.0; HANDS]; 3],
             hold_ev: [[0.0; HOLDS]; 2],
+            best_choice: [None; HANDS],
+            best_hold: [[0; HANDS]; 2],
             ev: None,
         }
     }
@@ -77,8 +83,10 @@ impl Turn {
         let state = self.state;
         let rolls: &Rolls = &ROLLS;
         if rolls_left == 0 {
-            for (ev, dice) in self.hand_ev[0].iter_mut().zip(&rolls.hands) {
-                *ev = best_box(values, state, dice);
+            for (hand, dice) in rolls.hands.iter().enumerate() {
+                let (choice, ev) = best_box(values, state, dice);
+                self.best_choice[hand] = Some(choice);
+                self.hand_ev[0][hand] = ev;
             }
             return;
         }
@@ -88,9 +96,13 @@ impl Turn {
             *ev = average(outcome_ev, rolls.outcomes(hold));
         }
         let hold_ev = &self.hold_ev[rolls_left - 1];
-        for (hand, ev) in self.hand_ev[rolls_left].iter_mut().enumerate() {
-            let each = rolls.holds_of(hand).iter().map(|&hold| hold_ev[hold]);
-            *ev = largest(each);
+        for hand in 0..HANDS {
+            // Of holds worth the same, the one with fewer dice, as smaller holds come first
+            let holds = rolls.holds_of(hand).iter();
+            let each = holds.map(|&hold| (hold, hold_ev[hold]));
+            let (hold, ev) = first_best(each);
+            self.best_hold[rolls_left - 1][hand] = hold;
+            self.hand_ev[rolls_left][hand] = ev;
         }
     }
 
@@ -108,7 +120,7 @@ impl Turn {
     /// # Panics
     ///
     /// If the turn isn't solved yet.
-    pub fn hand_ev(&self, rolls_left: usize, hand: usize) -> f64 {
+    pub fn hand_ev(&self, rolls_left: usize, hand: HandIndex) -> f64 {
         self.ev.expect(UNSOLVED);
         self.hand_ev[rolls_left][hand]
     }
@@ -118,9 +130,39 @@ impl Turn {
     /// # Panics
     ///
     /// If the turn isn't solved yet.
-    pub fn hold_ev(&self, rolls_left: usize, hold: usize) -> f64 {
+    pub fn hold_ev(&self, rolls_left: usize, hold: HoldIndex) -> f64 {
         self.ev.expect(UNSOLVED);
         self.hold_ev[rolls_left - 1][hold]
+    }
+
+    /// A hand's best choice: of those worth the same, the first on the card.
+    ///
+    /// # Panics
+    ///
+    /// If the turn isn't solved yet.
+    pub fn best_choice(&self, hand: HandIndex) -> Choice {
+        self.best_choice[hand].expect(UNSOLVED)
+    }
+
+    /// A hand's best hold with these rolls left, 1 or 2: of holds worth the same, the one with
+    /// fewer dice.
+    ///
+    /// # Panics
+    ///
+    /// If the turn isn't solved yet.
+    pub fn best_hold(&self, rolls_left: usize, hand: HandIndex) -> HoldIndex {
+        self.ev.expect(UNSOLVED);
+        self.best_hold[rolls_left - 1][hand]
+    }
+
+    /// Whether scoring a hand now is worth as much as rolling again: always, with no rolls left.
+    ///
+    /// # Panics
+    ///
+    /// If the turn isn't solved yet.
+    pub fn should_stop(&self, rolls_left: usize, hand: HandIndex) -> bool {
+        // Within rounding of the values, scoring now is as good
+        rolls_left == 0 || self.hand_ev(0, hand) >= self.hand_ev(rolls_left, hand) - 1e-9
     }
 }
 
@@ -132,14 +174,13 @@ fn average(hand_ev: &[f64], outcomes: &[Outcome]) -> f64 {
         .sum()
 }
 
-/// What a hand is worth once the last roll is done: its best box, for its points and the state
-/// it leads to.
-fn best_box(values: &StateValues, state: State, dice: &Dice) -> f64 {
-    largest(
-        state
-            .choices(dice)
-            .map(|choice| values.choice_ev(state, choice)),
-    )
+/// A hand's best choice once the last roll is done, and what it's worth for its points and the
+/// state it leads to: of choices worth the same, the first on the card.
+fn best_box(values: &StateValues, state: State, dice: &Dice) -> (Choice, f64) {
+    let each = state
+        .choices(dice)
+        .map(|choice| (choice, values.choice_ev(state, choice)));
+    first_best(each)
 }
 
 impl StateValues {
@@ -169,11 +210,16 @@ impl StateValues {
     }
 }
 
-/// The largest of some expected values, compared plainly: f64::max also looks out for NaN, which
-/// never comes up here, and costs more in WebAssembly.
-fn largest(evs: impl Iterator<Item = f64>) -> f64 {
-    evs.fold(
-        f64::NEG_INFINITY,
-        |best, ev| if ev > best { ev } else { best },
-    )
+/// Of some items and their expected values, the first worth the most, compared plainly: f64::max
+/// also looks out for NaN, which never comes up here, and costs more in WebAssembly.
+fn first_best<T>(items: impl Iterator<Item = (T, f64)>) -> (T, f64) {
+    items
+        .reduce(|(best, best_ev), (item, ev)| {
+            if ev > best_ev {
+                (item, ev)
+            } else {
+                (best, best_ev)
+            }
+        })
+        .expect("a hand has a choice and a hold")
 }
