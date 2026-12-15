@@ -2,6 +2,7 @@
 //! Yacht bonuses and the Joker.
 
 pub mod analysis;
+pub mod bot;
 pub mod card;
 pub mod category;
 pub mod dice;

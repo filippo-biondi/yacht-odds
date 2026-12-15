@@ -72,6 +72,11 @@ impl<'a> Analysis<'a> {
         self.total + self.values.choice_ev(self.turn.state(), choice)
     }
 
+    /// The boxes the dice may go in, and their points.
+    pub fn choices<'d>(&self, dice: &'d Dice) -> impl Iterator<Item = Choice> + 'd {
+        self.turn.state().choices(dice)
+    }
+
     /// The choice for these dice worth the most; of those worth the same, the first on the card.
     pub fn best_choice(&self, dice: &Dice) -> Choice {
         self.turn.best_choice(HandIndex::from(dice))
