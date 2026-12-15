@@ -24,10 +24,11 @@ pub struct Endings {
     out_of: u64,
 }
 
-/// How lucky a roll was: how many points of final score expected it gained or lost, and of the
-/// ways the dice could fall, those that do as well or better, and those that do as badly or worse.
+/// How lucky a roll or a turn was: how many points of final score expected it gained or lost, and
+/// of the ways the dice could fall, those that do as well or better, and those that do as badly or
+/// worse.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct RollLuck {
+pub struct Luck {
     pub points: f64,
     pub as_good: Chance,
     pub as_bad: Chance,
@@ -105,7 +106,7 @@ impl<'a> Analysis<'a> {
     /// # Panics
     ///
     /// If no roll was left before it.
-    pub fn roll_luck(&self, before: &TurnState, held: &[Face], dice: &Dice) -> RollLuck {
+    pub fn roll_luck(&self, before: &TurnState, held: &[Face], dice: &Dice) -> Luck {
         match before {
             TurnState::Start => self.luck(self.turn.ev(), HoldIndex::NOTHING, dice, 2),
             TurnState::Rolled { rolls_left, .. } => {
@@ -118,32 +119,25 @@ impl<'a> Analysis<'a> {
     }
 
     /// How lucky rolling a hold was, from what it was worth before and the dice it gave, with these
-    /// rolls left after it.
-    fn luck(&self, before: f64, hold_index: HoldIndex, dice: &Dice, rolls_left: usize) -> RollLuck {
-        let after = self.turn.hand_ev(rolls_left, HandIndex::from(dice));
-        let (mut as_good, mut as_bad) = (0, 0);
-        for outcome in ROLLS.outcomes(hold_index) {
-            let worth = self.turn.hand_ev(rolls_left, outcome.hand_index);
-            // Within rounding of the values, dice worth the same count as both
-            if worth >= after - 1e-9 {
-                as_good += u64::from(outcome.ways);
-            }
-            if worth <= after + 1e-9 {
-                as_bad += u64::from(outcome.ways);
-            }
-        }
-        let out_of = 6u64.pow(5);
-        RollLuck {
-            points: after - before,
-            as_good: Chance {
-                ways: as_good,
-                out_of,
-            },
-            as_bad: Chance {
-                ways: as_bad,
-                out_of,
-            },
-        }
+    /// rolls left after it: against every hand the roll could give, out of the 6^5 ways.
+    fn luck(&self, before: f64, hold_index: HoldIndex, dice: &Dice, rolls_left: usize) -> Luck {
+        let gained = |hand_index| self.turn.hand_ev(rolls_left, hand_index) - before;
+        let outcomes = ROLLS.outcomes(hold_index).iter();
+        let others = outcomes.map(|outcome| (gained(outcome.hand_index), u64::from(outcome.ways)));
+        luck_among(gained(HandIndex::from(dice)), others, 6u64.pow(5))
+    }
+
+    /// How lucky a turn was, from the luck of its rolls: the points they gained or lost together,
+    /// against the turns perfect play can have, which gain the value it ends with less the one it
+    /// starts with, out of the 6^15 ways the dice of three rolls can fall.
+    pub fn turn_luck(&self, rolls: &[Luck]) -> Luck {
+        let points = rolls.iter().map(|roll| roll.points).sum();
+        let endings = self.endings(&TurnState::Start);
+        let start = self.turn.ev();
+        let ends = endings.ways.numbered().filter(|&(_, &ways)| ways > 0);
+        let others =
+            ends.map(|(hand_index, &ways)| (self.turn.hand_ev(0, hand_index) - start, ways));
+        luck_among(points, others, endings.out_of)
     }
 
     /// Where perfect play ends the turn from where it is, out of the 6^(5r) ways the dice of the r
@@ -192,6 +186,32 @@ impl<'a> Analysis<'a> {
             // Every way the dice can fall ends the turn somewhere
             out_of: ended.iter().sum(),
         }
+    }
+}
+
+/// The luck of gaining these points, against what else could have been gained, each in so many of
+/// all the ways.
+fn luck_among(points: f64, others: impl Iterator<Item = (f64, u64)>, out_of: u64) -> Luck {
+    let (mut as_good, mut as_bad) = (0, 0);
+    for (gained, ways) in others {
+        // Within rounding of the values, gaining the same counts as both
+        if gained >= points - 1e-9 {
+            as_good += ways;
+        }
+        if gained <= points + 1e-9 {
+            as_bad += ways;
+        }
+    }
+    Luck {
+        points,
+        as_good: Chance {
+            ways: as_good,
+            out_of,
+        },
+        as_bad: Chance {
+            ways: as_bad,
+            out_of,
+        },
     }
 }
 
@@ -369,7 +389,7 @@ mod tests {
     }
 
     /// A roll's luck on average over every way it can fall, holding these dice.
-    fn average_luck(held: &[Face], luck: impl Fn(&Dice) -> RollLuck) -> f64 {
+    fn average_luck(held: &[Face], luck: impl Fn(&Dice) -> Luck) -> f64 {
         let mut average = 0.0;
         for outcome in ROLLS.outcomes(HoldIndex::from(held)) {
             let luck = luck(&ROLLS.hands[outcome.hand_index]);

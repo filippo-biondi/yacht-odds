@@ -5,7 +5,7 @@ use engine::Face::*;
 use engine::analysis::Analysis;
 use engine::odds::Chance;
 use engine::solver::StateValues;
-use engine::{Choice, Dice, ScoreCard, TurnState};
+use engine::{Choice, Dice, Face, ScoreCard, TurnState};
 
 /// Solved once for all the tests here: a few seconds.
 static VALUES: LazyLock<StateValues> = LazyLock::new(StateValues::solve);
@@ -117,4 +117,32 @@ fn rolling_the_fifth_alike_is_as_lucky_as_one_in_six() {
         }
     );
     assert!(luck.as_bad.is_sure());
+}
+
+#[test]
+fn a_yacht_on_the_first_roll_is_as_lucky_as_a_turn_gets() {
+    let analysis = Analysis::new(&VALUES, &ScoreCard::default());
+    let first = analysis.roll_luck(&TurnState::Start, &[], &Dice::new([Five; 5]));
+    let luck = analysis.turn_luck(&[first]);
+    assert!((luck.points - first.points).abs() < 1e-12);
+    assert!(luck.as_bad.is_sure());
+    // Only the turns that end in a Yacht, of any face, do as well
+    let endings = analysis.endings(&TurnState::Start);
+    let yachts: u64 = Face::ALL
+        .iter()
+        .map(|&face| endings.chance(&Dice::new([face; 5])).ways)
+        .sum();
+    assert_eq!(luck.as_good.ways, yachts);
+}
+
+#[test]
+fn a_turn_without_luck_lies_between_the_luckiest_and_the_unluckiest() {
+    let luck = Analysis::new(&VALUES, &midgame()).turn_luck(&[]);
+    assert_eq!(luck.points, 0.0);
+    assert!(
+        !luck.as_good.is_sure() && !luck.as_bad.is_sure(),
+        "{luck:?}"
+    );
+    // Each way does as well, better or worse
+    assert!(luck.as_good.ways + luck.as_bad.ways >= luck.as_good.out_of);
 }
