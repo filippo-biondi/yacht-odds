@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 use crate::play::BestPlay;
 use crate::rolls::ROLLS;
 use crate::state::State;
-use crate::{Category, Dice, Face, ScoreCard};
+use crate::{Category, Dice, Face, ScoreCard, TurnState};
 
 /// A chance, as so many ways out of all the ways the dice can fall.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -88,23 +88,26 @@ impl Goal {
         self.target
     }
 
-    /// The chance of making the goal this turn, from its start.
-    pub fn chance(&self) -> Chance {
-        chance(self.play.before_first_roll(), 3)
-    }
-
-    /// The chance holding the dice held, with these rolls left, 0 to 2: once the last roll is done,
-    /// whether the dice make it.
-    pub fn chance_holding(&self, dice: &Dice, held: &[Face], rolls_left: usize) -> Chance {
-        match rolls_left {
-            0 => chance(self.play.hand(0, ROLLS.hand(dice)), 0),
-            _ => chance(self.play.hold(rolls_left, ROLLS.hold(held)), rolls_left),
+    /// The chance of making the goal this turn from where it is, holding at each roll what makes it
+    /// likeliest: once the last roll is done, whether the dice make it.
+    pub fn chance(&self, state: &TurnState) -> Chance {
+        match state {
+            TurnState::Start => chance(self.play.before_first_roll(), 3),
+            TurnState::Rolled { dice, rolls_left } => {
+                chance(self.play.hand(*rolls_left, ROLLS.hand(dice)), *rolls_left)
+            }
         }
     }
 
-    /// The chance holding what makes it likeliest, with these rolls left, 0 to 2.
-    pub fn chance_with(&self, dice: &Dice, rolls_left: usize) -> Chance {
-        chance(self.play.hand(rolls_left, ROLLS.hand(dice)), rolls_left)
+    /// The chance holding these dice and rolling the others: once the last roll is done, whether the
+    /// dice make it, and before the first, with nothing to hold, the turn's.
+    pub fn chance_holding(&self, state: &TurnState, held: &[Face]) -> Chance {
+        match state {
+            TurnState::Rolled { rolls_left, .. } if *rolls_left > 0 => {
+                chance(self.play.hold(*rolls_left, ROLLS.hold(held)), *rolls_left)
+            }
+            _ => self.chance(state),
+        }
     }
 }
 
@@ -151,37 +154,18 @@ impl BoxOdds {
         }
     }
 
-    /// The chance of making an open box this turn, from its start: of the box's goals, the easiest,
-    /// as nothing is held yet.
-    pub fn turn_chance(&self, category: Category) -> BoxChance {
-        let goal = &self.goals[&category][0];
-        BoxChance {
-            category,
-            chance_holding: goal.chance(),
-            best_chance: goal.chance(),
-            at_least: goal.target().at_least(),
-        }
-    }
-
-    /// The chance of making an open box from these dice, held as they are, with these rolls left,
-    /// 0 to 2: of the box's goals, the first the dice held don't make for sure, or the last if they
-    /// make even that.
-    pub fn chance(
-        &self,
-        category: Category,
-        dice: &Dice,
-        held: &[Face],
-        rolls_left: usize,
-    ) -> BoxChance {
+    /// The chance of making an open box this turn from where it is, holding these dice: of the box's
+    /// goals, the first the dice held don't make for sure, or the last if they make even that.
+    pub fn chance(&self, category: Category, state: &TurnState, held: &[Face]) -> BoxChance {
         let goals = &self.goals[&category];
         let not_sure = goals
             .iter()
-            .find(|goal| !goal.chance_holding(dice, held, rolls_left).is_sure());
+            .find(|goal| !goal.chance_holding(state, held).is_sure());
         let goal = not_sure.unwrap_or_else(|| goals.last().expect("a box has a goal"));
         BoxChance {
             category,
-            chance_holding: goal.chance_holding(dice, held, rolls_left),
-            best_chance: goal.chance_with(dice, rolls_left),
+            chance_holding: goal.chance_holding(state, held),
+            best_chance: goal.chance(state),
             at_least: goal.target().at_least(),
         }
     }
