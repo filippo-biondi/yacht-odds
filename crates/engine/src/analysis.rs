@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 use crate::odds::Chance;
 use crate::rolls::{ByHand, HANDS, HoldIndex, ROLLS};
 use crate::solver::{StateValues, Turn};
-use crate::{Category, Choice, Dice, Face, ScoreCard};
+use crate::{Category, Choice, Dice, Face, ScoreCard, TurnState};
 
 pub struct Analysis<'a> {
     values: &'a StateValues,
@@ -43,20 +43,26 @@ impl<'a> Analysis<'a> {
         }
     }
 
-    /// The final score expected from the start of the turn.
-    pub fn expected(&self) -> f64 {
-        self.total + self.turn.ev()
+    /// The final score expected from where the turn is, playing perfectly from there.
+    pub fn expected(&self, state: &TurnState) -> f64 {
+        let to_come = match state {
+            TurnState::Start => self.turn.ev(),
+            TurnState::Rolled { dice, rolls_left } => {
+                self.turn.hand_ev(*rolls_left, ROLLS.hand(dice))
+            }
+        };
+        self.total + to_come
     }
 
-    /// The final score expected with these dice and these rolls left, 0 to 2.
-    pub fn expected_with(&self, dice: &Dice, rolls_left: usize) -> f64 {
-        self.total + self.turn.hand_ev(rolls_left, ROLLS.hand(dice))
-    }
-
-    /// The final score expected holding these dice and rolling the others, with these rolls left
-    /// before the roll, 1 or 2.
-    pub fn expected_holding(&self, held: &[Face], rolls_left: usize) -> f64 {
-        self.total + self.turn.hold_ev(rolls_left, ROLLS.hold(held))
+    /// The final score expected holding these dice and rolling the others: once the last roll is
+    /// done, the dice's, and before the first, with nothing to hold, the turn's.
+    pub fn expected_holding(&self, state: &TurnState, held: &[Face]) -> f64 {
+        match state {
+            TurnState::Rolled { rolls_left, .. } if *rolls_left > 0 => {
+                self.total + self.turn.hold_ev(*rolls_left, ROLLS.hold(held))
+            }
+            _ => self.expected(state),
+        }
     }
 
     /// The final score expected after scoring a choice.
@@ -69,28 +75,45 @@ impl<'a> Analysis<'a> {
         self.turn.best_choice(ROLLS.hand(dice))
     }
 
-    /// Whether scoring now is worth as much as rolling again: always, with no rolls left.
-    pub fn should_stop(&self, dice: &Dice, rolls_left: usize) -> bool {
-        self.turn.should_stop(rolls_left, ROLLS.hand(dice))
+    /// Whether scoring the dice now is worth as much as rolling again: never before the first roll,
+    /// always after the last.
+    pub fn should_stop(&self, state: &TurnState) -> bool {
+        match state {
+            TurnState::Start => false,
+            TurnState::Rolled { dice, rolls_left } => {
+                self.turn.should_stop(*rolls_left, ROLLS.hand(dice))
+            }
+        }
     }
 
-    /// The faces worth holding with these rolls left, 1 or 2; of holds worth the same, the one with
-    /// fewer dice.
-    pub fn best_hold(&self, dice: &Dice, rolls_left: usize) -> &'static [Face] {
-        &ROLLS.holds[self.turn.best_hold(rolls_left, ROLLS.hand(dice))]
+    /// The faces worth holding for the next roll; of holds worth the same, the one with fewer dice.
+    /// None before the first roll, with no dice to hold, and after the last, with no roll to come.
+    pub fn best_hold(&self, state: &TurnState) -> Option<&'static [Face]> {
+        match state {
+            TurnState::Rolled { dice, rolls_left } if *rolls_left > 0 => {
+                let hold = self.turn.best_hold(*rolls_left, ROLLS.hand(dice));
+                Some(&ROLLS.holds[hold])
+            }
+            _ => None,
+        }
     }
 
-    /// How lucky the turn's first roll was, giving these dice.
-    pub fn first_roll_luck(&self, dice: &Dice) -> RollLuck {
-        self.luck(self.turn.ev(), ROLLS.hold(&[]), dice, 2)
-    }
-
-    /// How lucky a roll was, holding these dice with these rolls left before it, 1 or 2, and giving
-    /// these dice, the held ones among them.
-    pub fn roll_luck(&self, held: &[Face], rolls_left: usize, dice: &Dice) -> RollLuck {
-        let hold = ROLLS.hold(held);
-        let before = self.turn.hold_ev(rolls_left, hold);
-        self.luck(before, hold, dice, rolls_left - 1)
+    /// How lucky a roll was, from where the turn was before it, holding these dice, to the dice it
+    /// gave. Before the first roll, nothing is held.
+    ///
+    /// # Panics
+    ///
+    /// If no roll was left before it.
+    pub fn roll_luck(&self, before: &TurnState, held: &[Face], dice: &Dice) -> RollLuck {
+        match before {
+            TurnState::Start => self.luck(self.turn.ev(), ROLLS.hold(&[]), dice, 2),
+            TurnState::Rolled { rolls_left, .. } => {
+                assert!(*rolls_left > 0, "no roll is left to be lucky in");
+                let hold = ROLLS.hold(held);
+                let worth = self.turn.hold_ev(*rolls_left, hold);
+                self.luck(worth, hold, dice, rolls_left - 1)
+            }
+        }
     }
 
     /// How lucky rolling a hold was, from what it was worth before and the dice it gave, with these
@@ -122,23 +145,23 @@ impl<'a> Analysis<'a> {
         }
     }
 
-    /// Where perfect play ends the turn from its start, out of the 6^15 ways the dice of its 3
-    /// rolls can fall.
-    pub fn endings(&self) -> Endings {
-        // The turn's first roll, of all five dice, leaves 2
+    /// Where perfect play ends the turn from where it is, out of the 6^(5r) ways the dice of the r
+    /// rolls to come can fall.
+    pub fn endings(&self, state: &TurnState) -> Endings {
         let mut hands: ByHand<u64> = [0; HANDS];
-        for outcome in ROLLS.outcomes(ROLLS.hold(&[])) {
-            hands[outcome.hand] = u64::from(outcome.ways);
+        match state {
+            TurnState::Start => {
+                // The turn's first roll, of all five dice, leaves 2
+                for outcome in ROLLS.outcomes(ROLLS.hold(&[])) {
+                    hands[outcome.hand] = u64::from(outcome.ways);
+                }
+                self.endings_from(hands, 2)
+            }
+            TurnState::Rolled { dice, rolls_left } => {
+                hands[ROLLS.hand(dice)] = 1;
+                self.endings_from(hands, *rolls_left)
+            }
         }
-        self.endings_from(hands, 2)
-    }
-
-    /// Where perfect play ends the turn from these dice with these rolls left, 0 to 2, out of the
-    /// 6^(5 × rolls left) ways the dice can fall.
-    pub fn endings_with(&self, dice: &Dice, rolls_left: usize) -> Endings {
-        let mut hands: ByHand<u64> = [0; HANDS];
-        hands[ROLLS.hand(dice)] = 1;
-        self.endings_from(hands, rolls_left)
     }
 
     /// Where perfect play ends the turn from some hands, by the ways each comes about, with these

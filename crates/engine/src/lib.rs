@@ -11,7 +11,9 @@ pub mod rolls;
 pub mod scoring;
 pub mod solver;
 pub mod state;
+pub mod turn_state;
 
 pub use card::{Choice, ScoreCard};
 pub use category::Category;
 pub use dice::{Dice, Face};
+pub use turn_state::TurnState;
