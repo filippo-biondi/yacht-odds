@@ -45,7 +45,7 @@ fn average(bot: Bot, games: u32) -> f64 {
                             TurnState::Start => 2,
                             TurnState::Rolled { rolls_left, .. } => rolls_left - 1,
                         };
-                        let dice = roll(&held, &mut random);
+                        let dice = roll(held.faces(), &mut random);
                         state = TurnState::Rolled { dice, rolls_left };
                     }
                     Move::Score(choice) => {

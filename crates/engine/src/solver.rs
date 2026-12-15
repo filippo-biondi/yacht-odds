@@ -102,10 +102,9 @@ impl Turn {
 /// A hand's best choice once the last roll is done, and what it's worth for its points and the
 /// state it leads to: of choices worth the same, the first on the card.
 fn best_box(values: &StateValues, state: State, dice: &Dice) -> (Choice, f64) {
-    let each = state
-        .choices(dice)
-        .map(|choice| (choice, values.choice_ev(state, choice)));
-    first_best(each)
+    first_best(state.choices(dice), |&choice| {
+        values.choice_ev(state, choice)
+    })
 }
 
 impl StateValues {

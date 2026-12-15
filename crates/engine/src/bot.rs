@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 use crate::analysis::Analysis;
 use crate::numbered::HandIndex;
 use crate::rolls::ROLLS;
-use crate::{Choice, Face, TurnState};
+use crate::{Choice, HoldIndex, TurnState};
 
 /// A bot, by how well it plays.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -20,7 +20,7 @@ pub enum Bot {
 /// A move in a turn: hold these dice and roll the others, or score a choice.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Move {
-    Roll { held: Vec<Face> },
+    Roll { held: HoldIndex },
     Score(Choice),
 }
 
@@ -34,13 +34,13 @@ impl Bot {
         random: impl FnMut() -> f64,
     ) -> Move {
         let TurnState::Rolled { dice, rolls_left } = state else {
-            return Move::Roll { held: Vec::new() };
+            return Move::Roll {
+                held: HoldIndex::NOTHING,
+            };
         };
         let Some(temperature) = self.temperature() else {
             return match analysis.best_hold(state) {
-                Some(held) if !analysis.should_stop(state) => Move::Roll {
-                    held: held.to_vec(),
-                },
+                Some(held) if !analysis.should_stop(state) => Move::Roll { held },
                 _ => Move::Score(analysis.best_choice(dice)),
             };
         };
@@ -50,12 +50,9 @@ impl Bot {
             .collect();
         if *rolls_left > 0 {
             for &hold_index in ROLLS.holds_of(HandIndex::from(dice)) {
-                let held = &ROLLS.holds[hold_index];
-                // Holding all five is the same as rolling none, so as scoring now or later
-                if held.len() < 5 {
-                    let worth = analysis.expected_holding(state, held);
-                    moves.push((Move::Roll { held: held.clone() }, worth));
-                }
+                let held = hold_index;
+                let worth = analysis.expected_holding(state, held);
+                moves.push((Move::Roll { held }, worth));
             }
         }
         pick(moves, temperature, random)

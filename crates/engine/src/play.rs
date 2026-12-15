@@ -16,7 +16,8 @@ pub struct BestPlay {
     hands: [ByHand<f64>; 3],
     /// For each hold, its worth by the rolls left before the roll: `[0]` with 1, `[1]` with 2.
     holds: [ByHold<f64>; 2],
-    /// For each hand, its best hold by the rolls left: `[0]` with 1, `[1]` with 2.
+    /// For each hand, its best hold to roll by the rolls left, even when scoring now is better: `[0]`
+    /// with 1, `[1]` with 2.
     best_hold: [ByHand<HoldIndex>; 2],
     /// The turn's worth from its start, before the first roll.
     before_first_roll: f64,
@@ -24,7 +25,8 @@ pub struct BestPlay {
 
 impl BestPlay {
     /// Plays a turn from what each hand is worth once the last roll is done: a hold is worth the
-    /// hands it rolls to, each in the ways it comes about, and a hand with rolls left its best hold.
+    /// hands it rolls to, each in the ways it comes about, and a hand with rolls left the better of
+    /// its best hold and scoring now.
     pub fn new(last: ByHand<f64>) -> BestPlay {
         let mut play = BestPlay {
             hands: [last, ByHand::filled(0.0), ByHand::filled(0.0)],
@@ -48,15 +50,15 @@ impl BestPlay {
             *worth = rolled(hold_index, hands_after);
         }
         let holds = &self.holds[rolls_left - 1];
+        let skipped = all_ways(rolls_left);
         for hand_index in HandIndex::all() {
             // Of holds worth the same, the one with fewer dice, as smaller holds come first
-            let each = rolls
-                .holds_of(hand_index)
-                .iter()
-                .map(|&hold_index| (hold_index, holds[hold_index]));
-            let (hold_index, worth) = first_best(each);
+            let hold_indices = rolls.holds_of(hand_index).iter().copied();
+            let (hold_index, rolling) = first_best(hold_indices, |&hold_index| holds[hold_index]);
             self.best_hold[rolls_left - 1][hand_index] = hold_index;
-            self.hands[rolls_left][hand_index] = worth;
+            // Or scoring the dice now, in each of the ways the rolls it skips could fall
+            let scoring = self.hands[0][hand_index] * skipped;
+            self.hands[rolls_left][hand_index] = if scoring >= rolling { scoring } else { rolling };
         }
     }
 
@@ -97,16 +99,20 @@ pub fn all_ways(rolls: usize) -> f64 {
     6f64.powi(5 * rolls as i32)
 }
 
-/// Of some items and what they're worth, the first worth the most, compared plainly: f64::max
-/// also looks out for NaN, which never comes up here, and costs more in WebAssembly.
-pub(crate) fn first_best<T>(items: impl Iterator<Item = (T, f64)>) -> (T, f64) {
-    items
-        .reduce(|(best, best_worth), (item, worth)| {
-            if worth > best_worth {
-                (item, worth)
-            } else {
-                (best, best_worth)
-            }
-        })
-        .expect("a hand has a choice and a hold")
+/// Of some items, the first worth the most, with what it's worth, compared plainly: f64::max also
+/// looks out for NaN, which never comes up here, and costs more in WebAssembly.
+pub(crate) fn first_best<T>(
+    mut items: impl Iterator<Item = T>,
+    worth: impl Fn(&T) -> f64,
+) -> (T, f64) {
+    let mut best = items.next().expect("a hand has a choice and a hold");
+    let mut best_worth = worth(&best);
+    for item in items {
+        let item_worth = worth(&item);
+        if item_worth > best_worth {
+            best = item;
+            best_worth = item_worth;
+        }
+    }
+    (best, best_worth)
 }

@@ -5,7 +5,7 @@ use engine::Face::*;
 use engine::analysis::Analysis;
 use engine::odds::Chance;
 use engine::solver::StateValues;
-use engine::{Choice, Dice, Face, ScoreCard, TurnState};
+use engine::{Choice, Dice, Face, HoldIndex, ScoreCard, TurnState};
 
 /// Solved once for all the tests here: a few seconds.
 static VALUES: LazyLock<StateValues> = LazyLock::new(StateValues::solve);
@@ -66,7 +66,7 @@ fn three_alike_early_are_held_for_more() {
     let analysis = Analysis::new(&VALUES, &ScoreCard::default());
     let dice = Dice::new([Four, One, Four, Six, Four]);
     assert_eq!(
-        analysis.best_hold(&rolled(&dice, 2)),
+        analysis.best_hold(&rolled(&dice, 2)).map(HoldIndex::faces),
         Some(&[Four, Four, Four][..])
     );
     assert!(!analysis.should_stop(&rolled(&dice, 2)));
@@ -106,7 +106,11 @@ fn the_aims_share_every_way_the_turn_can_go() {
 fn rolling_the_fifth_alike_is_as_lucky_as_one_in_six() {
     let analysis = Analysis::new(&VALUES, &midgame());
     let before = rolled(&Dice::new([Six, Six, One, Six, Six]), 1);
-    let luck = analysis.roll_luck(&before, &[Six; 4], &Dice::new([Six; 5]));
+    let luck = analysis.roll_luck(
+        &before,
+        HoldIndex::new(&[Six; 4]).expect("four dice"),
+        &Dice::new([Six; 5]),
+    );
     assert!(luck.points > 0.0, "{luck:?}");
     // Only the Yacht does as well, in the 6^4 ways the four held fall
     assert_eq!(
@@ -122,7 +126,7 @@ fn rolling_the_fifth_alike_is_as_lucky_as_one_in_six() {
 #[test]
 fn a_yacht_on_the_first_roll_is_as_lucky_as_a_turn_gets() {
     let analysis = Analysis::new(&VALUES, &ScoreCard::default());
-    let first = analysis.roll_luck(&TurnState::Start, &[], &Dice::new([Five; 5]));
+    let first = analysis.roll_luck(&TurnState::Start, HoldIndex::NOTHING, &Dice::new([Five; 5]));
     let luck = analysis.turn_luck(&[first]);
     assert!((luck.points - first.points).abs() < 1e-12);
     assert!(luck.as_bad.is_sure());

@@ -21,7 +21,7 @@ pub(crate) struct Outcome {
 pub(crate) struct Rolls {
     /// The 252 hands, each with its faces sorted.
     pub hands: ByHand<Dice>,
-    /// The 462 sets of dice that can be held, none to all five, each sorted.
+    /// The 210 sets of dice that can be held to roll the others, none to four, each sorted.
     pub holds: ByHold<Vec<Face>>,
     hand_index: HashMap<Counts, HandIndex>,
     hold_index: HashMap<Counts, HoldIndex>,
@@ -37,13 +37,13 @@ pub(crate) static ROLLS: LazyLock<Rolls> = LazyLock::new(Rolls::new);
 impl Rolls {
     fn new() -> Rolls {
         let holds = ByHold::new(
-            sorted_sets(0..=5)
+            sorted_sets(0..=4, ANY)
                 .collect::<Vec<_>>()
                 .try_into()
-                .expect("462 holds"),
+                .expect("210 holds"),
         );
         let hands = ByHand::new(
-            sorted_sets(5..=5)
+            sorted_sets(5..=5, ANY)
                 .map(|faces| Dice::new(faces.try_into().expect("five faces")))
                 .collect::<Vec<_>>()
                 .try_into()
@@ -76,7 +76,7 @@ impl Rolls {
     /// others can show, in as many ways as those faces can fall in order, times the held dice's.
     fn roll(&self, held: &[Face]) -> Vec<Outcome> {
         let rolled = 5 - held.len();
-        let sets = sorted_sets(rolled..=rolled);
+        let sets = sorted_sets(rolled..=rolled, ANY);
         let outcome = |set: Vec<Face>| {
             let hand: [Face; 5] = [held, &set].concat().try_into().expect("five dice");
             let ways = orders(&set) * 6u32.pow(held.len() as u32);
@@ -88,20 +88,11 @@ impl Rolls {
         sets.map(outcome).collect()
     }
 
-    /// The different holds a hand can make, from none of its dice to all of them.
+    /// The different holds a hand can make, from none of its dice to four of them, in the order
+    /// they're numbered: smaller ones first.
     fn subsets(&self, hand: &Dice) -> Vec<HoldIndex> {
-        // Each die is held or not: 32 subsets, some alike when faces repeat
-        let mut subsets = vec![Vec::new()];
-        for &face in hand.iter() {
-            subsets = subsets
-                .into_iter()
-                .flat_map(|held: Vec<Face>| [held.clone(), [held, vec![face]].concat()])
-                .collect();
-        }
-        let mut hold_indices: Vec<HoldIndex> = subsets.iter().map(|held| self.hold(held)).collect();
-        hold_indices.sort_unstable();
-        hold_indices.dedup();
-        hold_indices
+        let held = sorted_sets(0..=4, counts(&hand[..]));
+        held.map(|held| self.hold(&held)).collect()
     }
 
     /// The number of five dice, in any order.
@@ -132,39 +123,45 @@ impl From<&Dice> for HandIndex {
     }
 }
 
-/// The number of up to five dice held, in any order.
-impl From<&[Face]> for HoldIndex {
-    fn from(faces: &[Face]) -> HoldIndex {
-        ROLLS.hold(faces)
+impl HoldIndex {
+    /// These dice held, in any order: none if all five are, as that is rolling none.
+    pub fn new(faces: &[Face]) -> Option<HoldIndex> {
+        (faces.len() < 5).then(|| ROLLS.hold(faces))
+    }
+
+    /// The faces held, sorted.
+    pub fn faces(self) -> &'static [Face] {
+        &ROLLS.holds[self]
     }
 }
 
-/// The number of up to five dice held, in any order, as an array.
-impl<const N: usize> From<&[Face; N]> for HoldIndex {
-    fn from(faces: &[Face; N]) -> HoldIndex {
-        ROLLS.hold(faces)
-    }
+/// As many of each face as five dice can have: no limit to the sets of them.
+const ANY: Counts = [5; 6];
+
+/// Every sorted set of faces of the sizes given, smaller sets first, with no more of each face than
+/// `available` has.
+fn sorted_sets(sizes: RangeInclusive<usize>, available: Counts) -> impl Iterator<Item = Vec<Face>> {
+    sizes.flat_map(move |size| sorted_from(Face::One, size, available))
 }
 
-/// Every sorted set of faces of the sizes given, smaller sets first.
-fn sorted_sets(sizes: RangeInclusive<usize>) -> impl Iterator<Item = Vec<Face>> {
-    sizes.flat_map(|size| sorted_from(Face::One, size))
-}
-
-/// Every sorted set of `size` faces, none lower than `lowest`: counting with digits that never
-/// go below the one on their left, as 111, 112, ..., 116, 122, 123, ..., 666.
-fn sorted_from(lowest: Face, size: usize) -> Vec<Vec<Face>> {
+/// Every sorted set of `size` faces, none lower than `lowest` and no more of each than `available`
+/// has: counting with digits that never go below the one on their left, as 111, 112, ..., 116,
+/// 122, 123, ..., 666.
+fn sorted_from(lowest: Face, size: usize, available: Counts) -> Vec<Vec<Face>> {
     if size == 0 {
         return vec![Vec::new()];
     }
+    let place = |face: Face| face.value() as usize - 1;
     let starting = |first: Face| {
-        let rest = sorted_from(first, size - 1);
+        let mut left = available;
+        left[place(first)] -= 1;
+        let rest = sorted_from(first, size - 1, left);
         rest.into_iter()
             .map(move |rest| [vec![first], rest].concat())
     };
     Face::ALL
         .into_iter()
-        .filter(|&face| face >= lowest)
+        .filter(|&face| face >= lowest && available[place(face)] > 0)
         .flat_map(starting)
         .collect()
 }
@@ -185,7 +182,7 @@ mod tests {
     #[test]
     fn counts_hands_and_holds() {
         assert_eq!(ROLLS.hands.iter().len(), 252);
-        assert_eq!(ROLLS.holds.iter().len(), 462);
+        assert_eq!(ROLLS.holds.iter().len(), 210);
     }
 
     #[test]
@@ -198,23 +195,33 @@ mod tests {
 
     #[test]
     fn rolling_one_die_gives_six_hands_alike() {
-        let outcomes = ROLLS.outcomes(HoldIndex::from(&[Six, Six, Six, Six]));
+        let outcomes =
+            ROLLS.outcomes(HoldIndex::new(&[Six, Six, Six, Six]).expect("four dice at most"));
         assert_eq!(outcomes.len(), 6);
         // Each in the 6^4 ways the four held can fall
         assert!(outcomes.iter().all(|o| o.ways == 1296));
     }
 
     #[test]
-    fn a_hand_holds_each_of_its_subsets_once() {
+    fn a_hand_holds_each_of_its_subsets_but_all_five_once() {
         assert_eq!(
             ROLLS
                 .holds_of(HandIndex::from(&Dice::new([One, Two, Three, Four, Six])))
                 .len(),
-            32
+            31
         );
         assert_eq!(
             ROLLS.holds_of(HandIndex::from(&Dice::new([Four; 5]))).len(),
-            6
+            5
+        );
+    }
+
+    #[test]
+    fn holding_all_five_is_rolling_none() {
+        assert_eq!(HoldIndex::new(&[Six; 5]), None);
+        assert_eq!(
+            HoldIndex::new(&[Five, Two]).map(HoldIndex::faces),
+            Some(&[Two, Five][..])
         );
     }
 
@@ -224,7 +231,10 @@ mod tests {
             HandIndex::from(&Dice::new([Six, One, Three, Three, Two])),
             HandIndex::from(&Dice::new([One, Two, Three, Three, Six]))
         );
-        assert_eq!(ROLLS.holds[HoldIndex::from(&[Five, Two])], vec![Two, Five]);
+        assert_eq!(
+            ROLLS.holds[HoldIndex::new(&[Five, Two]).expect("four dice at most")],
+            vec![Two, Five]
+        );
         assert!(ROLLS.holds[HoldIndex::NOTHING].is_empty());
     }
 }

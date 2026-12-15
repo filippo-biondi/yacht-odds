@@ -3,11 +3,11 @@
 
 use std::collections::BTreeMap;
 
-use crate::numbered::{HandIndex, HoldIndex};
+use crate::numbered::HandIndex;
 use crate::play::BestPlay;
 use crate::rolls::ROLLS;
 use crate::state::State;
-use crate::{Category, Dice, Face, ScoreCard, TurnState};
+use crate::{Category, Dice, Face, HoldIndex, ScoreCard, TurnState};
 
 /// A chance, as so many ways out of all the ways the dice can fall.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -99,12 +99,11 @@ impl Goal {
 
     /// The chance holding these dice and rolling the others: once the last roll is done, whether the
     /// dice make it, and before the first, with nothing to hold, the turn's.
-    pub fn chance_holding(&self, state: &TurnState, held: &[Face]) -> Chance {
+    pub fn chance_holding(&self, state: &TurnState, held: HoldIndex) -> Chance {
         match state {
-            TurnState::Rolled { rolls_left, .. } if *rolls_left > 0 => chance(
-                self.play.hold(*rolls_left, HoldIndex::from(held)),
-                *rolls_left,
-            ),
+            TurnState::Rolled { rolls_left, .. } if *rolls_left > 0 => {
+                chance(self.play.hold(*rolls_left, held), *rolls_left)
+            }
             _ => self.chance(state),
         }
     }
@@ -155,7 +154,7 @@ impl BoxOdds {
 
     /// The chance of making an open box this turn from where it is, holding these dice: of the box's
     /// goals, the first the dice held don't make for sure, or the last if they make even that.
-    pub fn chance(&self, category: Category, state: &TurnState, held: &[Face]) -> BoxChance {
+    pub fn chance(&self, category: Category, state: &TurnState, held: HoldIndex) -> BoxChance {
         let goals = &self.goals[&category];
         let not_sure = goals
             .iter()
@@ -193,7 +192,7 @@ mod tests {
     }
 
     #[test]
-    fn dice_are_as_likely_as_their_best_hold() {
+    fn dice_are_as_likely_as_their_best_hold_or_as_they_are() {
         let straight = Goal::new(made_on_an_empty_card(LargeStraight));
         for (index, dice) in ROLLS.hands.numbered() {
             assert_eq!(
@@ -206,9 +205,13 @@ mod tests {
                     .iter()
                     .map(|&hold_index| {
                         straight
-                            .chance_holding(&rolled(dice, rolls_left), &ROLLS.holds[hold_index])
+                            .chance_holding(&rolled(dice, rolls_left), hold_index)
                             .ways
                     })
+                    // Or keeping the dice as they are, whichever way the rolls left fall
+                    .chain([
+                        straight.chance(&rolled(dice, 0)).ways * 6u64.pow(5 * rolls_left as u32)
+                    ])
                     .max();
                 assert_eq!(Some(straight.chance(&rolled(dice, rolls_left)).ways), best);
             }

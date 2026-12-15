@@ -18,4 +18,5 @@ pub mod turn_state;
 pub use card::{Choice, ScoreCard};
 pub use category::Category;
 pub use dice::{Dice, Face};
+pub use numbered::HoldIndex;
 pub use turn_state::TurnState;

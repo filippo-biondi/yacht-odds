@@ -7,7 +7,7 @@ use crate::numbered::{ByHand, HandIndex, HoldIndex};
 use crate::odds::Chance;
 use crate::rolls::ROLLS;
 use crate::solver::{StateValues, Turn};
-use crate::{Category, Choice, Dice, Face, ScoreCard, TurnState};
+use crate::{Category, Choice, Dice, ScoreCard, TurnState};
 
 pub struct Analysis<'a> {
     values: &'a StateValues,
@@ -58,10 +58,10 @@ impl<'a> Analysis<'a> {
 
     /// The final score expected holding these dice and rolling the others: once the last roll is
     /// done, the dice's, and before the first, with nothing to hold, the turn's.
-    pub fn expected_holding(&self, state: &TurnState, held: &[Face]) -> f64 {
+    pub fn expected_holding(&self, state: &TurnState, held: HoldIndex) -> f64 {
         match state {
             TurnState::Rolled { rolls_left, .. } if *rolls_left > 0 => {
-                self.total + self.turn.hold_ev(*rolls_left, HoldIndex::from(held))
+                self.total + self.turn.hold_ev(*rolls_left, held)
             }
             _ => self.expected(state),
         }
@@ -95,11 +95,11 @@ impl<'a> Analysis<'a> {
 
     /// The faces worth holding for the next roll; of holds worth the same, the one with fewer dice.
     /// None before the first roll, with no dice to hold, and after the last, with no roll to come.
-    pub fn best_hold(&self, state: &TurnState) -> Option<&'static [Face]> {
+    pub fn best_hold(&self, state: &TurnState) -> Option<HoldIndex> {
         match state {
             TurnState::Rolled { dice, rolls_left } if *rolls_left > 0 => {
                 let hold_index = self.turn.best_hold(*rolls_left, HandIndex::from(dice));
-                Some(&ROLLS.holds[hold_index])
+                Some(hold_index)
             }
             _ => None,
         }
@@ -111,14 +111,13 @@ impl<'a> Analysis<'a> {
     /// # Panics
     ///
     /// If no roll was left before it.
-    pub fn roll_luck(&self, before: &TurnState, held: &[Face], dice: &Dice) -> Luck {
+    pub fn roll_luck(&self, before: &TurnState, held: HoldIndex, dice: &Dice) -> Luck {
         match before {
             TurnState::Start => self.luck(self.turn.ev(), HoldIndex::NOTHING, dice, 2),
             TurnState::Rolled { rolls_left, .. } => {
                 assert!(*rolls_left > 0, "no roll is left to be lucky in");
-                let hold_index = HoldIndex::from(held);
-                let worth = self.turn.hold_ev(*rolls_left, hold_index);
-                self.luck(worth, hold_index, dice, rolls_left - 1)
+                let worth = self.turn.hold_ev(*rolls_left, held);
+                self.luck(worth, held, dice, rolls_left - 1)
             }
         }
     }
@@ -301,7 +300,7 @@ mod tests {
     }
 
     #[test]
-    fn dice_with_rolls_left_are_worth_their_best_hold() {
+    fn dice_with_rolls_left_are_worth_their_best_hold_or_scoring_now() {
         let analysis = Analysis::new(&VALUES, &midgame());
         for rolls_left in 1..=2 {
             for (index, dice) in ROLLS.hands.numbered() {
@@ -309,9 +308,10 @@ mod tests {
                     .holds_of(index)
                     .iter()
                     .map(|&hold_index| {
-                        analysis
-                            .expected_holding(&rolled(dice, rolls_left), &ROLLS.holds[hold_index])
+                        analysis.expected_holding(&rolled(dice, rolls_left), hold_index)
                     })
+                    // Or scoring now
+                    .chain([analysis.expected(&rolled(dice, 0))])
                     .fold(f64::NEG_INFINITY, f64::max);
                 assert!((analysis.expected(&rolled(dice, rolls_left)) - best).abs() < 1e-9);
             }
@@ -330,14 +330,6 @@ mod tests {
             .sum::<f64>()
             / 7776.0;
         assert!((analysis.expected(&TurnState::Start) - average).abs() < 1e-9);
-        // And holding all five is the same as not rolling
-        let dice = Dice::new([Three, Three, Three, Five, Five]);
-        assert!(
-            (analysis.expected_holding(&rolled(&dice, 1), &dice[..])
-                - analysis.expected(&rolled(&dice, 0)))
-            .abs()
-                < 1e-9
-        );
     }
 
     #[test]
@@ -350,7 +342,8 @@ mod tests {
             for rolls_left in 1..=2 {
                 let state = rolled(dice, rolls_left);
                 let held = analysis.best_hold(&state).expect("a roll is left");
-                let worth = analysis.expected_holding(&state, held);
+                let rolling = analysis.expected_holding(&state, held);
+                let worth = rolling.max(analysis.expected(&rolled(dice, 0)));
                 assert!((worth - analysis.expected(&rolled(dice, rolls_left))).abs() < 1e-9);
             }
         }
@@ -394,9 +387,9 @@ mod tests {
     }
 
     /// A roll's luck on average over every way it can fall, holding these dice.
-    fn average_luck(held: &[Face], luck: impl Fn(&Dice) -> Luck) -> f64 {
+    fn average_luck(held: HoldIndex, luck: impl Fn(&Dice) -> Luck) -> f64 {
         let mut average = 0.0;
-        for outcome in ROLLS.outcomes(HoldIndex::from(held)) {
+        for outcome in ROLLS.outcomes(held) {
             let luck = luck(&ROLLS.hands[outcome.hand_index]);
             average += f64::from(outcome.ways) * luck.points / 7776.0;
             // Each way does as well, better or worse
@@ -408,11 +401,13 @@ mod tests {
     #[test]
     fn luck_averages_nothing_over_every_way_a_roll_can_fall() {
         let analysis = Analysis::new(&VALUES, &midgame());
-        let first = average_luck(&[], |dice| analysis.roll_luck(&TurnState::Start, &[], dice));
+        let first = average_luck(HoldIndex::NOTHING, |dice| {
+            analysis.roll_luck(&TurnState::Start, HoldIndex::NOTHING, dice)
+        });
         assert!(first.abs() < 1e-9, "{first}");
-        let held = [Five, Five];
+        let held = HoldIndex::new(&[Five, Five]).expect("two dice");
         let before = rolled(&Dice::new([Five, One, Five, Two, Three]), 2);
-        let average = average_luck(&held, |dice| analysis.roll_luck(&before, &held, dice));
+        let average = average_luck(held, |dice| analysis.roll_luck(&before, held, dice));
         assert!(average.abs() < 1e-9, "{average}");
     }
 }

@@ -6,8 +6,9 @@ use std::ops::{Index, IndexMut};
 /// How many hands there are: the sets of five faces, in no order.
 pub const HANDS: usize = 252;
 
-/// How many holds there are: the sets of none to five faces, in no order.
-pub const HOLDS: usize = 462;
+/// How many holds there are: the sets of none to four faces, in no order. Holding all five is
+/// rolling none, which is scoring the dice as they are.
+pub const HOLDS: usize = 210;
 
 /// A kind of number that tells apart the things of a set, such as the hands.
 pub trait Number: Copy {
@@ -22,14 +23,14 @@ pub trait Number: Copy {
     fn array<T>(thing: impl FnMut(usize) -> T) -> Self::Array<T>;
 
     /// The number of the thing at this place, from 0.
-    fn new(place: usize) -> Self;
+    fn at(place: usize) -> Self;
 
     /// The thing's place, from 0.
     fn place(self) -> usize;
 
     /// The number of every thing of the set, in order.
     fn all() -> impl Iterator<Item = Self> {
-        (0..Self::COUNT).map(Self::new)
+        (0..Self::COUNT).map(Self::at)
     }
 }
 
@@ -37,7 +38,8 @@ pub trait Number: Copy {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct HandIndex(usize);
 
-/// A hold's number: its place among the 462 holds.
+/// Dice held to roll the others, none to four of them, as holding all five is rolling none: the
+/// hold's number, its place among the 210 holds.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct HoldIndex(usize);
 
@@ -49,7 +51,7 @@ impl Number for HandIndex {
         std::array::from_fn(thing)
     }
 
-    fn new(place: usize) -> HandIndex {
+    fn at(place: usize) -> HandIndex {
         HandIndex(place)
     }
 
@@ -71,7 +73,7 @@ impl Number for HoldIndex {
         std::array::from_fn(thing)
     }
 
-    fn new(place: usize) -> HoldIndex {
+    fn at(place: usize) -> HoldIndex {
         HoldIndex(place)
     }
 
@@ -99,7 +101,7 @@ impl<N: Number, T> Table<N, T> {
 
     /// The table of what a function gives for each number.
     pub fn from_fn(mut thing: impl FnMut(N) -> T) -> Self {
-        Table::new(N::array(|place| thing(N::new(place))))
+        Table::new(N::array(|place| thing(N::at(place))))
     }
 
     /// The table of the same thing for each number.
