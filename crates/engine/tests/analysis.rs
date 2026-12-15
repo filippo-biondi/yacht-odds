@@ -3,6 +3,7 @@ use std::sync::LazyLock;
 use engine::Category::*;
 use engine::Face::*;
 use engine::analysis::{Analysis, RollLuck};
+use engine::numbered::HoldIndex;
 use engine::odds::Chance;
 use engine::rolls::ROLLS;
 use engine::solver::StateValues;
@@ -74,12 +75,12 @@ fn dice_after_the_last_roll_are_worth_their_best_choice() {
 fn dice_with_rolls_left_are_worth_their_best_hold() {
     let analysis = Analysis::new(&VALUES, &midgame());
     for rolls_left in 1..=2 {
-        for (hand, dice) in ROLLS.hands.iter().enumerate() {
+        for (index, dice) in ROLLS.hands.numbered() {
             let best = ROLLS
-                .holds_of(hand)
+                .holds_of(index)
                 .iter()
-                .map(|&hold| {
-                    analysis.expected_holding(&rolled(dice, rolls_left), &ROLLS.holds[hold])
+                .map(|&hold_index| {
+                    analysis.expected_holding(&rolled(dice, rolls_left), &ROLLS.holds[hold_index])
                 })
                 .fold(f64::NEG_INFINITY, f64::max);
             assert!((analysis.expected(&rolled(dice, rolls_left)) - best).abs() < 1e-9);
@@ -90,10 +91,11 @@ fn dice_with_rolls_left_are_worth_their_best_hold() {
 #[test]
 fn a_turn_is_worth_its_first_roll_on_average() {
     let analysis = Analysis::new(&VALUES, &midgame());
-    let first_roll = ROLLS.outcomes(ROLLS.hold(&[])).iter();
+    let first_roll = ROLLS.outcomes(HoldIndex::NOTHING).iter();
     let average: f64 = first_roll
         .map(|outcome| {
-            f64::from(outcome.ways) * analysis.expected(&rolled(&ROLLS.hands[outcome.hand], 2))
+            f64::from(outcome.ways)
+                * analysis.expected(&rolled(&ROLLS.hands[outcome.hand_index], 2))
         })
         .sum::<f64>()
         / 7776.0;
@@ -213,8 +215,8 @@ fn the_aims_share_every_way_the_turn_can_go() {
 /// A roll's luck on average over every way it can fall, holding these dice.
 fn average_luck(held: &[Face], luck: impl Fn(&Dice) -> RollLuck) -> f64 {
     let mut average = 0.0;
-    for outcome in ROLLS.outcomes(ROLLS.hold(held)) {
-        let luck = luck(&ROLLS.hands[outcome.hand]);
+    for outcome in ROLLS.outcomes(HoldIndex::from(held)) {
+        let luck = luck(&ROLLS.hands[outcome.hand_index]);
         average += f64::from(outcome.ways) * luck.points / 7776.0;
         // Each way does as well, better or worse
         assert!(luck.as_good.ways + luck.as_bad.ways >= 7776, "{luck:?}");

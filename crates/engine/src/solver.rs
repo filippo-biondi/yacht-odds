@@ -1,8 +1,9 @@
 //! Perfect play: the choices that make the final score highest on average, valued by the points
 //! still to come.
 
+use crate::numbered::{ByHand, HandIndex, HoldIndex};
 use crate::play::{BestPlay, all_ways, first_best};
-use crate::rolls::{ByHand, HANDS, HandIndex, HoldIndex, ROLLS};
+use crate::rolls::ROLLS;
 use crate::state::State;
 use crate::{Choice, Dice};
 
@@ -46,10 +47,10 @@ impl Turn {
     /// Solves the turn of a state from the values of the states after it: once the last roll is
     /// done, a hand is worth its best box.
     pub fn new(state: State, values: &StateValues) -> Turn {
-        let mut last = [0.0; HANDS];
-        let best_choice = std::array::from_fn(|hand| {
-            let (choice, ev) = best_box(values, state, &ROLLS.hands[hand]);
-            last[hand] = ev;
+        let mut last = ByHand::filled(0.0);
+        let best_choice = ByHand::from_fn(|index| {
+            let (choice, ev) = best_box(values, state, &ROLLS.hands[index]);
+            last[index] = ev;
             choice
         });
         Turn {
@@ -70,30 +71,31 @@ impl Turn {
     }
 
     /// What a hand is worth with these rolls left, 0 to 2.
-    pub fn hand_ev(&self, rolls_left: usize, hand: HandIndex) -> f64 {
-        self.play.hand(rolls_left, hand) / all_ways(rolls_left)
+    pub fn hand_ev(&self, rolls_left: usize, hand_index: HandIndex) -> f64 {
+        self.play.hand(rolls_left, hand_index) / all_ways(rolls_left)
     }
 
     /// What holding these dice is worth with these rolls left, 1 or 2.
-    pub fn hold_ev(&self, rolls_left: usize, hold: HoldIndex) -> f64 {
-        self.play.hold(rolls_left, hold) / all_ways(rolls_left)
+    pub fn hold_ev(&self, rolls_left: usize, hold_index: HoldIndex) -> f64 {
+        self.play.hold(rolls_left, hold_index) / all_ways(rolls_left)
     }
 
     /// A hand's best choice: of those worth the same, the first on the card.
-    pub fn best_choice(&self, hand: HandIndex) -> Choice {
-        self.best_choice[hand]
+    pub fn best_choice(&self, hand_index: HandIndex) -> Choice {
+        self.best_choice[hand_index]
     }
 
     /// A hand's best hold with these rolls left, 1 or 2: of holds worth the same, the one with
     /// fewer dice.
-    pub fn best_hold(&self, rolls_left: usize, hand: HandIndex) -> HoldIndex {
-        self.play.best_hold(rolls_left, hand)
+    pub fn best_hold(&self, rolls_left: usize, hand_index: HandIndex) -> HoldIndex {
+        self.play.best_hold(rolls_left, hand_index)
     }
 
     /// Whether scoring a hand now is worth as much as rolling again: always, with no rolls left.
-    pub fn should_stop(&self, rolls_left: usize, hand: HandIndex) -> bool {
+    pub fn should_stop(&self, rolls_left: usize, hand_index: HandIndex) -> bool {
         // Within rounding of the values, scoring now is as good
-        rolls_left == 0 || self.hand_ev(0, hand) >= self.hand_ev(rolls_left, hand) - 1e-9
+        rolls_left == 0
+            || self.hand_ev(0, hand_index) >= self.hand_ev(rolls_left, hand_index) - 1e-9
     }
 }
 

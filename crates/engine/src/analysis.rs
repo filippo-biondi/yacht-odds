@@ -3,8 +3,9 @@
 
 use std::collections::BTreeMap;
 
+use crate::numbered::{ByHand, HandIndex, HoldIndex};
 use crate::odds::Chance;
-use crate::rolls::{ByHand, HANDS, HoldIndex, ROLLS};
+use crate::rolls::ROLLS;
 use crate::solver::{StateValues, Turn};
 use crate::{Category, Choice, Dice, Face, ScoreCard, TurnState};
 
@@ -48,7 +49,7 @@ impl<'a> Analysis<'a> {
         let to_come = match state {
             TurnState::Start => self.turn.ev(),
             TurnState::Rolled { dice, rolls_left } => {
-                self.turn.hand_ev(*rolls_left, ROLLS.hand(dice))
+                self.turn.hand_ev(*rolls_left, HandIndex::from(dice))
             }
         };
         self.total + to_come
@@ -59,7 +60,7 @@ impl<'a> Analysis<'a> {
     pub fn expected_holding(&self, state: &TurnState, held: &[Face]) -> f64 {
         match state {
             TurnState::Rolled { rolls_left, .. } if *rolls_left > 0 => {
-                self.total + self.turn.hold_ev(*rolls_left, ROLLS.hold(held))
+                self.total + self.turn.hold_ev(*rolls_left, HoldIndex::from(held))
             }
             _ => self.expected(state),
         }
@@ -72,7 +73,7 @@ impl<'a> Analysis<'a> {
 
     /// The choice for these dice worth the most; of those worth the same, the first on the card.
     pub fn best_choice(&self, dice: &Dice) -> Choice {
-        self.turn.best_choice(ROLLS.hand(dice))
+        self.turn.best_choice(HandIndex::from(dice))
     }
 
     /// Whether scoring the dice now is worth as much as rolling again: never before the first roll,
@@ -81,7 +82,7 @@ impl<'a> Analysis<'a> {
         match state {
             TurnState::Start => false,
             TurnState::Rolled { dice, rolls_left } => {
-                self.turn.should_stop(*rolls_left, ROLLS.hand(dice))
+                self.turn.should_stop(*rolls_left, HandIndex::from(dice))
             }
         }
     }
@@ -91,8 +92,8 @@ impl<'a> Analysis<'a> {
     pub fn best_hold(&self, state: &TurnState) -> Option<&'static [Face]> {
         match state {
             TurnState::Rolled { dice, rolls_left } if *rolls_left > 0 => {
-                let hold = self.turn.best_hold(*rolls_left, ROLLS.hand(dice));
-                Some(&ROLLS.holds[hold])
+                let hold_index = self.turn.best_hold(*rolls_left, HandIndex::from(dice));
+                Some(&ROLLS.holds[hold_index])
             }
             _ => None,
         }
@@ -106,23 +107,23 @@ impl<'a> Analysis<'a> {
     /// If no roll was left before it.
     pub fn roll_luck(&self, before: &TurnState, held: &[Face], dice: &Dice) -> RollLuck {
         match before {
-            TurnState::Start => self.luck(self.turn.ev(), ROLLS.hold(&[]), dice, 2),
+            TurnState::Start => self.luck(self.turn.ev(), HoldIndex::NOTHING, dice, 2),
             TurnState::Rolled { rolls_left, .. } => {
                 assert!(*rolls_left > 0, "no roll is left to be lucky in");
-                let hold = ROLLS.hold(held);
-                let worth = self.turn.hold_ev(*rolls_left, hold);
-                self.luck(worth, hold, dice, rolls_left - 1)
+                let hold_index = HoldIndex::from(held);
+                let worth = self.turn.hold_ev(*rolls_left, hold_index);
+                self.luck(worth, hold_index, dice, rolls_left - 1)
             }
         }
     }
 
     /// How lucky rolling a hold was, from what it was worth before and the dice it gave, with these
     /// rolls left after it.
-    fn luck(&self, before: f64, hold: HoldIndex, dice: &Dice, rolls_left: usize) -> RollLuck {
-        let after = self.turn.hand_ev(rolls_left, ROLLS.hand(dice));
+    fn luck(&self, before: f64, hold_index: HoldIndex, dice: &Dice, rolls_left: usize) -> RollLuck {
+        let after = self.turn.hand_ev(rolls_left, HandIndex::from(dice));
         let (mut as_good, mut as_bad) = (0, 0);
-        for outcome in ROLLS.outcomes(hold) {
-            let worth = self.turn.hand_ev(rolls_left, outcome.hand);
+        for outcome in ROLLS.outcomes(hold_index) {
+            let worth = self.turn.hand_ev(rolls_left, outcome.hand_index);
             // Within rounding of the values, dice worth the same count as both
             if worth >= after - 1e-9 {
                 as_good += u64::from(outcome.ways);
@@ -148,17 +149,17 @@ impl<'a> Analysis<'a> {
     /// Where perfect play ends the turn from where it is, out of the 6^(5r) ways the dice of the r
     /// rolls to come can fall.
     pub fn endings(&self, state: &TurnState) -> Endings {
-        let mut hands: ByHand<u64> = [0; HANDS];
+        let mut hands: ByHand<u64> = ByHand::filled(0);
         match state {
             TurnState::Start => {
                 // The turn's first roll, of all five dice, leaves 2
-                for outcome in ROLLS.outcomes(ROLLS.hold(&[])) {
-                    hands[outcome.hand] = u64::from(outcome.ways);
+                for outcome in ROLLS.outcomes(HoldIndex::NOTHING) {
+                    hands[outcome.hand_index] = u64::from(outcome.ways);
                 }
                 self.endings_from(hands, 2)
             }
             TurnState::Rolled { dice, rolls_left } => {
-                hands[ROLLS.hand(dice)] = 1;
+                hands[HandIndex::from(dice)] = 1;
                 self.endings_from(hands, *rolls_left)
             }
         }
@@ -168,18 +169,18 @@ impl<'a> Analysis<'a> {
     /// rolls left.
     fn endings_from(&self, mut hands: ByHand<u64>, rolls_left: usize) -> Endings {
         // The ways the turn ends with each hand
-        let mut ended: ByHand<u64> = [0; HANDS];
+        let mut ended: ByHand<u64> = ByHand::filled(0);
         for rolls in (0..=rolls_left).rev() {
-            let mut rolled: ByHand<u64> = [0; HANDS];
-            let in_play = hands.into_iter().enumerate().filter(|&(_, ways)| ways > 0);
-            for (hand, ways) in in_play {
-                if self.turn.should_stop(rolls, hand) {
+            let mut rolled: ByHand<u64> = ByHand::filled(0);
+            let in_play = hands.numbered().filter(|&(_, &ways)| ways > 0);
+            for (hand_index, &ways) in in_play {
+                if self.turn.should_stop(rolls, hand_index) {
                     // In each of the ways the rolls it skips could fall
-                    ended[hand] += ways * 6u64.pow(5 * rolls as u32);
+                    ended[hand_index] += ways * 6u64.pow(5 * rolls as u32);
                 } else {
-                    let hold = self.turn.best_hold(rolls, hand);
-                    for outcome in ROLLS.outcomes(hold) {
-                        rolled[outcome.hand] += ways * u64::from(outcome.ways);
+                    let hold_index = self.turn.best_hold(rolls, hand_index);
+                    for outcome in ROLLS.outcomes(hold_index) {
+                        rolled[outcome.hand_index] += ways * u64::from(outcome.ways);
                     }
                 }
             }
@@ -187,7 +188,7 @@ impl<'a> Analysis<'a> {
         }
         Endings {
             ways: ended,
-            categories: std::array::from_fn(|hand| self.turn.best_choice(hand).category),
+            categories: ByHand::from_fn(|hand_index| self.turn.best_choice(hand_index).category),
             // Every way the dice can fall ends the turn somewhere
             out_of: ended.iter().sum(),
         }
@@ -198,7 +199,7 @@ impl Endings {
     /// How likely the turn ends with these dice, in any order.
     pub fn chance(&self, dice: &Dice) -> Chance {
         Chance {
-            ways: self.ways[ROLLS.hand(dice)],
+            ways: self.ways[HandIndex::from(dice)],
             out_of: self.out_of,
         }
     }
@@ -206,12 +207,9 @@ impl Endings {
     /// The boxes the turn can end in, each with its chance, whatever the dice and points.
     pub fn aims(&self) -> BTreeMap<Category, Chance> {
         let mut aims = BTreeMap::new();
-        let ends = self
-            .categories
-            .iter()
-            .zip(self.ways)
-            .filter(|&(_, ways)| ways > 0);
-        for (&category, ways) in ends {
+        let ends = self.ways.numbered().filter(|&(_, &ways)| ways > 0);
+        for (hand_index, &ways) in ends {
+            let category = self.categories[hand_index];
             let no_ways = Chance {
                 ways: 0,
                 out_of: self.out_of,

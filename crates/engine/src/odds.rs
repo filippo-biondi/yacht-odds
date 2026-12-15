@@ -3,6 +3,7 @@
 
 use std::collections::BTreeMap;
 
+use crate::numbered::{HandIndex, HoldIndex};
 use crate::play::BestPlay;
 use crate::rolls::ROLLS;
 use crate::state::State;
@@ -70,12 +71,8 @@ impl Goal {
     /// The goal of a target, its ways counted: once the last roll is done, a hand makes it in its
     /// one way, or doesn't.
     pub fn new(target: Target) -> Goal {
-        let ways = |dice: Dice| {
-            if target.is_reached_by(&dice) {
-                1.0
-            } else {
-                0.0
-            }
+        let ways = |dice: &Dice| {
+            if target.is_reached_by(dice) { 1.0 } else { 0.0 }
         };
         let last = ROLLS.hands.map(ways);
         Goal {
@@ -93,9 +90,10 @@ impl Goal {
     pub fn chance(&self, state: &TurnState) -> Chance {
         match state {
             TurnState::Start => chance(self.play.before_first_roll(), 3),
-            TurnState::Rolled { dice, rolls_left } => {
-                chance(self.play.hand(*rolls_left, ROLLS.hand(dice)), *rolls_left)
-            }
+            TurnState::Rolled { dice, rolls_left } => chance(
+                self.play.hand(*rolls_left, HandIndex::from(dice)),
+                *rolls_left,
+            ),
         }
     }
 
@@ -103,9 +101,10 @@ impl Goal {
     /// dice make it, and before the first, with nothing to hold, the turn's.
     pub fn chance_holding(&self, state: &TurnState, held: &[Face]) -> Chance {
         match state {
-            TurnState::Rolled { rolls_left, .. } if *rolls_left > 0 => {
-                chance(self.play.hold(*rolls_left, ROLLS.hold(held)), *rolls_left)
-            }
+            TurnState::Rolled { rolls_left, .. } if *rolls_left > 0 => chance(
+                self.play.hold(*rolls_left, HoldIndex::from(held)),
+                *rolls_left,
+            ),
             _ => self.chance(state),
         }
     }

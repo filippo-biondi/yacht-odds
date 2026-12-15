@@ -6,7 +6,8 @@
 //! same. Dividing by them gives the average; counting a hand that makes a goal as 1 and others as
 //! 0, the sum is the goal's ways, exact as whole numbers this small are in an f64.
 
-use crate::rolls::{ByHand, ByHold, HANDS, HOLDS, HandIndex, HoldIndex, ROLLS, Rolls};
+use crate::numbered::{ByHand, ByHold, HandIndex, HoldIndex, Number};
+use crate::rolls::{ROLLS, Rolls};
 
 /// A turn played for the most worth: what each hand and each hold is worth by the rolls left,
 /// summed over all the ways the dice can fall, and each hand's best hold.
@@ -26,15 +27,15 @@ impl BestPlay {
     /// hands it rolls to, each in the ways it comes about, and a hand with rolls left its best hold.
     pub fn new(last: ByHand<f64>) -> BestPlay {
         let mut play = BestPlay {
-            hands: [last, [0.0; HANDS], [0.0; HANDS]],
-            holds: [[0.0; HOLDS]; 2],
-            best_hold: [[0; HANDS]; 2],
+            hands: [last, ByHand::filled(0.0), ByHand::filled(0.0)],
+            holds: [ByHold::filled(0.0); 2],
+            best_hold: [ByHand::filled(HoldIndex::NOTHING); 2],
             before_first_roll: 0.0,
         };
         for rolls_left in 1..=2 {
             play.value_hands(rolls_left);
         }
-        play.before_first_roll = rolled(ROLLS.hold(&[]), &play.hands[2]);
+        play.before_first_roll = rolled(HoldIndex::NOTHING, &play.hands[2]);
         play
     }
 
@@ -43,16 +44,19 @@ impl BestPlay {
     fn value_hands(&mut self, rolls_left: usize) {
         let rolls: &Rolls = &ROLLS;
         let hands_after = &self.hands[rolls_left - 1];
-        for (hold, worth) in self.holds[rolls_left - 1].iter_mut().enumerate() {
-            *worth = rolled(hold, hands_after);
+        for (hold_index, worth) in self.holds[rolls_left - 1].numbered_mut() {
+            *worth = rolled(hold_index, hands_after);
         }
         let holds = &self.holds[rolls_left - 1];
-        for hand in 0..HANDS {
+        for hand_index in HandIndex::all() {
             // Of holds worth the same, the one with fewer dice, as smaller holds come first
-            let each = rolls.holds_of(hand).iter().map(|&hold| (hold, holds[hold]));
-            let (hold, worth) = first_best(each);
-            self.best_hold[rolls_left - 1][hand] = hold;
-            self.hands[rolls_left][hand] = worth;
+            let each = rolls
+                .holds_of(hand_index)
+                .iter()
+                .map(|&hold_index| (hold_index, holds[hold_index]));
+            let (hold_index, worth) = first_best(each);
+            self.best_hold[rolls_left - 1][hand_index] = hold_index;
+            self.hands[rolls_left][hand_index] = worth;
         }
     }
 
@@ -62,29 +66,29 @@ impl BestPlay {
     }
 
     /// What a hand is worth with these rolls left, 0 to 2, over the 6^(5 × rolls left) ways.
-    pub fn hand(&self, rolls_left: usize, hand: HandIndex) -> f64 {
-        self.hands[rolls_left][hand]
+    pub fn hand(&self, rolls_left: usize, hand_index: HandIndex) -> f64 {
+        self.hands[rolls_left][hand_index]
     }
 
     /// What holding these dice is worth with these rolls left, 1 or 2, over the 6^(5 × rolls left)
     /// ways.
-    pub fn hold(&self, rolls_left: usize, hold: HoldIndex) -> f64 {
-        self.holds[rolls_left - 1][hold]
+    pub fn hold(&self, rolls_left: usize, hold_index: HoldIndex) -> f64 {
+        self.holds[rolls_left - 1][hold_index]
     }
 
     /// A hand's best hold with these rolls left, 1 or 2: of holds worth the same, the one with
     /// fewer dice.
-    pub fn best_hold(&self, rolls_left: usize, hand: HandIndex) -> HoldIndex {
-        self.best_hold[rolls_left - 1][hand]
+    pub fn best_hold(&self, rolls_left: usize, hand_index: HandIndex) -> HoldIndex {
+        self.best_hold[rolls_left - 1][hand_index]
     }
 }
 
 /// What holding a hold and rolling the other dice is worth: each hand it rolls to, in the ways
 /// that hand comes about, the dice held falling in their 6 ways each too.
-fn rolled(hold: HoldIndex, hands: &ByHand<f64>) -> f64 {
-    let outcomes = ROLLS.outcomes(hold).iter();
+fn rolled(hold_index: HoldIndex, hands: &ByHand<f64>) -> f64 {
+    let outcomes = ROLLS.outcomes(hold_index).iter();
     outcomes
-        .map(|outcome| f64::from(outcome.ways) * hands[outcome.hand])
+        .map(|outcome| f64::from(outcome.ways) * hands[outcome.hand_index])
         .sum()
 }
 

@@ -6,6 +6,7 @@ use std::ops::RangeInclusive;
 use std::sync::LazyLock;
 
 use crate::dice::{Counts, counts};
+use crate::numbered::{ByHand, ByHold, HandIndex, HoldIndex};
 use crate::{Dice, Face};
 
 /// A hand that rolling the dice not held can give: in `ways` of the 6^5 ways all five dice can fall,
@@ -13,27 +14,9 @@ use crate::{Dice, Face};
 /// whatever is held.
 #[derive(Clone, Copy, Debug)]
 pub struct Outcome {
-    pub hand: HandIndex,
+    pub hand_index: HandIndex,
     pub ways: u32,
 }
-
-/// How many hands there are: the sets of five faces, in no order.
-pub const HANDS: usize = 252;
-
-/// How many holds there are: the sets of none to five faces, in no order.
-pub const HOLDS: usize = 462;
-
-/// A hand's number: its place in [`Rolls::hands`].
-pub type HandIndex = usize;
-
-/// A hold's number: its place in [`Rolls::holds`].
-pub type HoldIndex = usize;
-
-/// One of something for each hand, by the hand's number.
-pub type ByHand<T> = [T; HANDS];
-
-/// One of something for each hold, by the hold's number.
-pub type ByHold<T> = [T; HOLDS];
 
 pub struct Rolls {
     /// The 252 hands, each with its faces sorted.
@@ -53,35 +36,37 @@ pub static ROLLS: LazyLock<Rolls> = LazyLock::new(Rolls::new);
 
 impl Rolls {
     fn new() -> Rolls {
-        let holds: ByHold<Vec<Face>> = sorted_sets(0..=5)
-            .collect::<Vec<_>>()
-            .try_into()
-            .expect("462 holds");
-        let hands: ByHand<Dice> = sorted_sets(5..=5)
-            .map(|faces| Dice::new(faces.try_into().expect("five faces")))
-            .collect::<Vec<_>>()
-            .try_into()
-            .expect("252 hands");
+        let holds = ByHold::new(
+            sorted_sets(0..=5)
+                .collect::<Vec<_>>()
+                .try_into()
+                .expect("462 holds"),
+        );
+        let hands = ByHand::new(
+            sorted_sets(5..=5)
+                .map(|faces| Dice::new(faces.try_into().expect("five faces")))
+                .collect::<Vec<_>>()
+                .try_into()
+                .expect("252 hands"),
+        );
         let hand_index = hands
-            .iter()
-            .enumerate()
-            .map(|(i, hand)| (counts(&hand[..]), i))
+            .numbered()
+            .map(|(index, dice)| (counts(&dice[..]), index))
             .collect();
         let hold_index = holds
-            .iter()
-            .enumerate()
-            .map(|(i, held)| (counts(held), i))
+            .numbered()
+            .map(|(index, held)| (counts(held), index))
             .collect();
         let mut rolls = Rolls {
             hands,
             holds,
             hand_index,
             hold_index,
-            outcomes: std::array::from_fn(|_| Vec::new()),
-            holds_of: std::array::from_fn(|_| Vec::new()),
+            outcomes: ByHold::from_fn(|_| Vec::new()),
+            holds_of: ByHand::from_fn(|_| Vec::new()),
         };
-        let outcomes = std::array::from_fn(|hold| rolls.roll(&rolls.holds[hold]));
-        let holds_of = std::array::from_fn(|hand| rolls.subsets(&rolls.hands[hand]));
+        let outcomes = ByHold::from_fn(|index| rolls.roll(&rolls.holds[index]));
+        let holds_of = ByHand::from_fn(|index| rolls.subsets(&rolls.hands[index]));
         rolls.outcomes = outcomes;
         rolls.holds_of = holds_of;
         rolls
@@ -96,7 +81,7 @@ impl Rolls {
             let hand: [Face; 5] = [held, &set].concat().try_into().expect("five dice");
             let ways = orders(&set) * 6u32.pow(held.len() as u32);
             Outcome {
-                hand: self.hand(&Dice::new(hand)),
+                hand_index: self.hand(&Dice::new(hand)),
                 ways,
             }
         };
@@ -113,30 +98,51 @@ impl Rolls {
                 .flat_map(|held: Vec<Face>| [held.clone(), [held, vec![face]].concat()])
                 .collect();
         }
-        let mut holds: Vec<HoldIndex> = subsets.iter().map(|held| self.hold(held)).collect();
-        holds.sort_unstable();
-        holds.dedup();
-        holds
+        let mut hold_indices: Vec<HoldIndex> = subsets.iter().map(|held| self.hold(held)).collect();
+        hold_indices.sort_unstable();
+        hold_indices.dedup();
+        hold_indices
     }
 
-    /// The index in [`Rolls::hands`] of five dice, in any order.
-    pub fn hand(&self, dice: &Dice) -> HandIndex {
+    /// The number of five dice, in any order.
+    fn hand(&self, dice: &Dice) -> HandIndex {
         self.hand_index[&counts(&dice[..])]
     }
 
-    /// The index in [`Rolls::holds`] of up to five dice, in any order.
-    pub fn hold(&self, faces: &[Face]) -> HoldIndex {
+    /// The number of up to five dice held, in any order.
+    fn hold(&self, faces: &[Face]) -> HoldIndex {
         self.hold_index[&counts(faces)]
     }
 
     /// The hands that rolling the dice not in a hold gives.
-    pub fn outcomes(&self, hold: HoldIndex) -> &[Outcome] {
-        &self.outcomes[hold]
+    pub fn outcomes(&self, hold_index: HoldIndex) -> &[Outcome] {
+        &self.outcomes[hold_index]
     }
 
     /// The different holds a hand can make.
-    pub fn holds_of(&self, hand: HandIndex) -> &[HoldIndex] {
-        &self.holds_of[hand]
+    pub fn holds_of(&self, hand_index: HandIndex) -> &[HoldIndex] {
+        &self.holds_of[hand_index]
+    }
+}
+
+/// The number of five dice, in any order.
+impl From<&Dice> for HandIndex {
+    fn from(dice: &Dice) -> HandIndex {
+        ROLLS.hand(dice)
+    }
+}
+
+/// The number of up to five dice held, in any order.
+impl From<&[Face]> for HoldIndex {
+    fn from(faces: &[Face]) -> HoldIndex {
+        ROLLS.hold(faces)
+    }
+}
+
+/// The number of up to five dice held, in any order, as an array.
+impl<const N: usize> From<&[Face; N]> for HoldIndex {
+    fn from(faces: &[Face; N]) -> HoldIndex {
+        ROLLS.hold(faces)
     }
 }
 

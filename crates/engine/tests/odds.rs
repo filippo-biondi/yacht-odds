@@ -57,18 +57,18 @@ fn four_alike_held_make_five_one_time_in_six() {
 #[test]
 fn dice_are_as_likely_as_their_best_hold() {
     let straight = Goal::new(made_on_an_empty_card(LargeStraight));
-    for (hand, dice) in ROLLS.hands.iter().enumerate() {
+    for (index, dice) in ROLLS.hands.numbered() {
         assert_eq!(
             straight.chance(&rolled(dice, 0)).ways,
             u64::from(dice.score(LargeStraight) > 0)
         );
         for rolls_left in 1..=2 {
             let best = ROLLS
-                .holds_of(hand)
+                .holds_of(index)
                 .iter()
-                .map(|&hold| {
+                .map(|&hold_index| {
                     straight
-                        .chance_holding(&rolled(dice, rolls_left), &ROLLS.holds[hold])
+                        .chance_holding(&rolled(dice, rolls_left), &ROLLS.holds[hold_index])
                         .ways
                 })
                 .max();
