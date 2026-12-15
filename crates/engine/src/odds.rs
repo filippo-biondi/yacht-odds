@@ -169,3 +169,49 @@ impl BoxOdds {
         }
     }
 }
+
+/// Tests that walk every hand and hold, to check the odds against themselves.
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::Category::LargeStraight;
+
+    /// Dice rolled, with these rolls left.
+    fn rolled(dice: &Dice, rolls_left: usize) -> TurnState {
+        TurnState::Rolled {
+            dice: *dice,
+            rolls_left,
+        }
+    }
+
+    /// Dice an empty card can score in a box for points.
+    fn made_on_an_empty_card(category: Category) -> Target {
+        Target::Made {
+            category,
+            state: ScoreCard::default().state(),
+        }
+    }
+
+    #[test]
+    fn dice_are_as_likely_as_their_best_hold() {
+        let straight = Goal::new(made_on_an_empty_card(LargeStraight));
+        for (index, dice) in ROLLS.hands.numbered() {
+            assert_eq!(
+                straight.chance(&rolled(dice, 0)).ways,
+                u64::from(dice.score(LargeStraight) > 0)
+            );
+            for rolls_left in 1..=2 {
+                let best = ROLLS
+                    .holds_of(index)
+                    .iter()
+                    .map(|&hold_index| {
+                        straight
+                            .chance_holding(&rolled(dice, rolls_left), &ROLLS.holds[hold_index])
+                            .ways
+                    })
+                    .max();
+                assert_eq!(Some(straight.chance(&rolled(dice, rolls_left)).ways), best);
+            }
+        }
+    }
+}

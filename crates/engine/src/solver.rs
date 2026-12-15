@@ -71,28 +71,28 @@ impl Turn {
     }
 
     /// What a hand is worth with these rolls left, 0 to 2.
-    pub fn hand_ev(&self, rolls_left: usize, hand_index: HandIndex) -> f64 {
+    pub(crate) fn hand_ev(&self, rolls_left: usize, hand_index: HandIndex) -> f64 {
         self.play.hand(rolls_left, hand_index) / all_ways(rolls_left)
     }
 
     /// What holding these dice is worth with these rolls left, 1 or 2.
-    pub fn hold_ev(&self, rolls_left: usize, hold_index: HoldIndex) -> f64 {
+    pub(crate) fn hold_ev(&self, rolls_left: usize, hold_index: HoldIndex) -> f64 {
         self.play.hold(rolls_left, hold_index) / all_ways(rolls_left)
     }
 
     /// A hand's best choice: of those worth the same, the first on the card.
-    pub fn best_choice(&self, hand_index: HandIndex) -> Choice {
+    pub(crate) fn best_choice(&self, hand_index: HandIndex) -> Choice {
         self.best_choice[hand_index]
     }
 
     /// A hand's best hold with these rolls left, 1 or 2: of holds worth the same, the one with
     /// fewer dice.
-    pub fn best_hold(&self, rolls_left: usize, hand_index: HandIndex) -> HoldIndex {
+    pub(crate) fn best_hold(&self, rolls_left: usize, hand_index: HandIndex) -> HoldIndex {
         self.play.best_hold(rolls_left, hand_index)
     }
 
     /// Whether scoring a hand now is worth as much as rolling again: always, with no rolls left.
-    pub fn should_stop(&self, rolls_left: usize, hand_index: HandIndex) -> bool {
+    pub(crate) fn should_stop(&self, rolls_left: usize, hand_index: HandIndex) -> bool {
         // Within rounding of the values, scoring now is as good
         rolls_left == 0
             || self.hand_ev(0, hand_index) >= self.hand_ev(rolls_left, hand_index) - 1e-9

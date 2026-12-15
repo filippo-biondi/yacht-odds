@@ -1,7 +1,6 @@
 use engine::Category::*;
 use engine::Face::*;
 use engine::odds::{BoxOdds, Goal, Target};
-use engine::rolls::ROLLS;
 use engine::{Category, Choice, Dice, ScoreCard, TurnState};
 
 /// Dice rolled, with these rolls left.
@@ -52,29 +51,6 @@ fn four_alike_held_make_five_one_time_in_six() {
     // With two rolls, both missing 5 ways in 6
     let chance = yacht.chance_holding(&rolled(&dice, 2), &[Six, Six, Six, Six]);
     assert_eq!(chance.ways * 36, chance.out_of * 11);
-}
-
-#[test]
-fn dice_are_as_likely_as_their_best_hold() {
-    let straight = Goal::new(made_on_an_empty_card(LargeStraight));
-    for (index, dice) in ROLLS.hands.numbered() {
-        assert_eq!(
-            straight.chance(&rolled(dice, 0)).ways,
-            u64::from(dice.score(LargeStraight) > 0)
-        );
-        for rolls_left in 1..=2 {
-            let best = ROLLS
-                .holds_of(index)
-                .iter()
-                .map(|&hold_index| {
-                    straight
-                        .chance_holding(&rolled(dice, rolls_left), &ROLLS.holds[hold_index])
-                        .ways
-                })
-                .max();
-            assert_eq!(Some(straight.chance(&rolled(dice, rolls_left)).ways), best);
-        }
-    }
 }
 
 /// A card with these boxes filled, the others open.
