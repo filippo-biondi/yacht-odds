@@ -2,10 +2,11 @@ use std::sync::LazyLock;
 
 use engine::Category::*;
 use engine::Face::*;
-use engine::analysis::Analysis;
+use engine::analysis::{Analysis, RollLuck};
+use engine::odds::Chance;
 use engine::rolls::ROLLS;
 use engine::solver::StateValues;
-use engine::{Choice, Dice, ScoreCard};
+use engine::{Choice, Dice, Face, ScoreCard};
 
 /// Solved once for all the tests here: a few seconds.
 static VALUES: LazyLock<StateValues> = LazyLock::new(StateValues::solve);
@@ -172,4 +173,42 @@ fn the_aims_share_every_way_the_turn_can_go() {
     let aims = Analysis::new(&VALUES, &midgame()).endings().aims();
     let ways: u64 = aims.values().map(|chance| chance.ways).sum();
     assert_eq!(ways, 6u64.pow(15));
+}
+
+/// A roll's luck on average over every way it can fall, holding these dice.
+fn average_luck(held: &[Face], luck: impl Fn(&Dice) -> RollLuck) -> f64 {
+    let mut average = 0.0;
+    for outcome in ROLLS.outcomes(ROLLS.hold(held)) {
+        let luck = luck(&ROLLS.hands[outcome.hand]);
+        average += f64::from(outcome.ways) * luck.points / 7776.0;
+        // Each way does as well, better or worse
+        assert!(luck.as_good.ways + luck.as_bad.ways >= 7776, "{luck:?}");
+    }
+    average
+}
+
+#[test]
+fn luck_averages_nothing_over_every_way_a_roll_can_fall() {
+    let analysis = Analysis::new(&VALUES, &midgame());
+    let first = average_luck(&[], |dice| analysis.first_roll_luck(dice));
+    assert!(first.abs() < 1e-9, "{first}");
+    let held = [Five, Five];
+    let holding = average_luck(&held, |dice| analysis.roll_luck(&held, 2, dice));
+    assert!(holding.abs() < 1e-9, "{holding}");
+}
+
+#[test]
+fn rolling_the_fifth_alike_is_as_lucky_as_one_in_six() {
+    let analysis = Analysis::new(&VALUES, &midgame());
+    let luck = analysis.roll_luck(&[Six; 4], 1, &Dice::new([Six; 5]));
+    assert!(luck.points > 0.0, "{luck:?}");
+    // Only the Yacht does as well, in the 6^4 ways the four held fall
+    assert_eq!(
+        luck.as_good,
+        Chance {
+            ways: 1296,
+            out_of: 7776
+        }
+    );
+    assert!(luck.as_bad.is_sure());
 }

@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 
 use crate::odds::Chance;
-use crate::rolls::{ByHand, HANDS, ROLLS};
+use crate::rolls::{ByHand, HANDS, HoldIndex, ROLLS};
 use crate::solver::{StateValues, Turn};
 use crate::{Category, Choice, Dice, Face, ScoreCard};
 
@@ -21,6 +21,15 @@ pub struct Endings {
     ways: ByHand<u64>,
     categories: ByHand<Category>,
     out_of: u64,
+}
+
+/// How lucky a roll was: how many points of final score expected it gained or lost, and of the
+/// ways the dice could fall, those that do as well or better, and those that do as badly or worse.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct RollLuck {
+    pub points: f64,
+    pub as_good: Chance,
+    pub as_bad: Chance,
 }
 
 impl<'a> Analysis<'a> {
@@ -69,6 +78,48 @@ impl<'a> Analysis<'a> {
     /// fewer dice.
     pub fn best_hold(&self, dice: &Dice, rolls_left: usize) -> &'static [Face] {
         &ROLLS.holds[self.turn.best_hold(rolls_left, ROLLS.hand(dice))]
+    }
+
+    /// How lucky the turn's first roll was, giving these dice.
+    pub fn first_roll_luck(&self, dice: &Dice) -> RollLuck {
+        self.luck(self.turn.ev(), ROLLS.hold(&[]), dice, 2)
+    }
+
+    /// How lucky a roll was, holding these dice with these rolls left before it, 1 or 2, and giving
+    /// these dice, the held ones among them.
+    pub fn roll_luck(&self, held: &[Face], rolls_left: usize, dice: &Dice) -> RollLuck {
+        let hold = ROLLS.hold(held);
+        let before = self.turn.hold_ev(rolls_left, hold);
+        self.luck(before, hold, dice, rolls_left - 1)
+    }
+
+    /// How lucky rolling a hold was, from what it was worth before and the dice it gave, with these
+    /// rolls left after it.
+    fn luck(&self, before: f64, hold: HoldIndex, dice: &Dice, rolls_left: usize) -> RollLuck {
+        let after = self.turn.hand_ev(rolls_left, ROLLS.hand(dice));
+        let (mut as_good, mut as_bad) = (0, 0);
+        for outcome in ROLLS.outcomes(hold) {
+            let worth = self.turn.hand_ev(rolls_left, outcome.hand);
+            // Within rounding of the values, dice worth the same count as both
+            if worth >= after - 1e-9 {
+                as_good += u64::from(outcome.ways);
+            }
+            if worth <= after + 1e-9 {
+                as_bad += u64::from(outcome.ways);
+            }
+        }
+        let out_of = 6u64.pow(5);
+        RollLuck {
+            points: after - before,
+            as_good: Chance {
+                ways: as_good,
+                out_of,
+            },
+            as_bad: Chance {
+                ways: as_bad,
+                out_of,
+            },
+        }
     }
 
     /// Where perfect play ends the turn from its start, out of the 6^15 ways the dice of its 3
