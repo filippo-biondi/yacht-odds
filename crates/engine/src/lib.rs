@@ -6,6 +6,7 @@ pub mod bot;
 pub mod card;
 pub mod category;
 pub mod dice;
+pub mod game;
 mod numbered;
 pub mod odds;
 mod play;

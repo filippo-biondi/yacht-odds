@@ -129,6 +129,15 @@ impl HoldIndex {
         (faces.len() < 5).then(|| ROLLS.hold(faces))
     }
 
+    /// The dice held among these, by their place on the table: none if all five are.
+    pub fn of_dice(dice: &Dice, held: [bool; 5]) -> Option<HoldIndex> {
+        let faces: Vec<Face> = (0..5)
+            .filter(|&die| held[die])
+            .map(|die| dice[die])
+            .collect();
+        HoldIndex::new(&faces)
+    }
+
     /// The faces held, sorted.
     pub fn faces(self) -> &'static [Face] {
         &ROLLS.holds[self]
