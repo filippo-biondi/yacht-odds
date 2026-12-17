@@ -4,9 +4,9 @@ use engine::Category::*;
 use engine::Face::*;
 use engine::analysis::Analysis;
 use engine::bot::{Bot, Move};
-use engine::game::{Game, Player, Refusal};
+use engine::game::{Game, Player, Refusal, Step};
 use engine::solver::StateValues;
-use engine::{Dice, Face, TurnState};
+use engine::{Choice, Dice, Face, HoldIndex, TurnState};
 
 /// Solved once for all the tests here: a few seconds.
 static VALUES: LazyLock<StateValues> = LazyLock::new(StateValues::solve);
@@ -107,4 +107,43 @@ fn two_bots_fill_their_cards_in_turn() {
             .all(|player| player.card.is_complete())
     );
     assert_eq!(game.roll(), Err(Refusal::Over));
+}
+
+#[test]
+fn the_log_keeps_each_roll_and_score_in_order() {
+    let mut chosen = [One, Two, Three, Four, Five, Six, Six, Six].into_iter();
+    let faces = move || chosen.next().expect("a face chosen");
+    let mut game = Game::new(vec![Player::new("Ann", None)], faces);
+    // A move refused leaves no step
+    assert_eq!(game.score(Chance), Err(Refusal::NotRolled));
+    assert!(game.log().is_empty());
+    game.roll().expect("the first roll");
+    game.toggle(0).expect("a roll is left");
+    game.toggle(2).expect("a roll is left");
+    game.roll().expect("the second roll");
+    game.score(Chance).expect("an open box");
+    let first = Dice::new([One, Two, Three, Four, Five]);
+    let second = Dice::new([One, Six, Three, Six, Six]);
+    let steps = [
+        Step::Roll {
+            player: 0,
+            held: HoldIndex::NOTHING,
+            dice: first,
+        },
+        Step::Roll {
+            player: 0,
+            held: HoldIndex::new(&[One, Three]).expect("two dice"),
+            dice: second,
+        },
+        Step::Score {
+            player: 0,
+            dice: second,
+            choice: Choice {
+                category: Chance,
+                points: 22,
+                yacht_bonus: false,
+            },
+        },
+    ];
+    assert_eq!(game.log(), steps);
 }

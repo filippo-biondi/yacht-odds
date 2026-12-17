@@ -2,7 +2,7 @@
 //! scoring the dice in a box.
 
 use crate::bot::Bot;
-use crate::{Category, Dice, Face, HoldIndex, ScoreCard, TurnState};
+use crate::{Category, Choice, Dice, Face, HoldIndex, ScoreCard, TurnState};
 
 /// Someone at the table: a person, or a bot that plays for itself.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -38,8 +38,26 @@ pub enum Refusal {
     NotAllowed(Category),
 }
 
-/// A game in play: the players, whose turn it is, where the turn is, which dice are held, and
-/// where the dice's faces come from, for as long as that lasts.
+/// A step of the game, as it happened: enough to go over each turn again, roll by roll.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Step {
+    /// A player rolled the dice not held and got these dice. Where the turn was before it comes from
+    /// the steps before: the turn's start for its first roll, else the dice the roll before gave.
+    Roll {
+        player: usize,
+        held: HoldIndex,
+        dice: Dice,
+    },
+    /// A player scored these dice in a box.
+    Score {
+        player: usize,
+        dice: Dice,
+        choice: Choice,
+    },
+}
+
+/// A game in play: the players, whose turn it is, where the turn is, which dice are held, the
+/// steps so far, and where the dice's faces come from, for as long as that lasts.
 pub struct Game<'a> {
     players: Vec<Player>,
     /// Whose turn it is, by their place at the table.
@@ -48,6 +66,8 @@ pub struct Game<'a> {
     /// Which of the dice on the table are held, by their place: the player's choice, not where
     /// the turn is.
     held: [bool; 5],
+    /// Every step so far, the first first.
+    log: Vec<Step>,
     /// Each face a rolled die shows: at random in play, chosen in tests.
     random_face: Box<dyn FnMut() -> Face + 'a>,
 }
@@ -61,6 +81,7 @@ impl<'a> Game<'a> {
             current: 0,
             turn: TurnState::Start,
             held: [false; 5],
+            log: Vec::new(),
             random_face: Box::new(random_face),
         }
     }
@@ -89,6 +110,11 @@ impl<'a> Game<'a> {
             TurnState::Start => Some(HoldIndex::NOTHING),
             TurnState::Rolled { dice, .. } => HoldIndex::of_dice(&dice, self.held),
         }
+    }
+
+    /// Every step so far, the first first.
+    pub fn log(&self) -> &[Step] {
+        &self.log
     }
 
     /// Whether every card is full.
@@ -132,14 +158,19 @@ impl<'a> Game<'a> {
         if rolls_left == 0 {
             return Err(Refusal::NoRollLeft);
         }
-        if self.held == [true; 5] {
+        let Some(hold) = self.hold() else {
             return Err(Refusal::AllHeld);
-        }
+        };
         let (turn, held, random_face) = (self.turn, self.held, &mut self.random_face);
         let dice = Dice::new(std::array::from_fn(|die| match turn {
             TurnState::Rolled { dice, .. } if held[die] => dice[die],
             _ => random_face(),
         }));
+        self.log.push(Step::Roll {
+            player: self.current,
+            held: hold,
+            dice,
+        });
         self.turn = TurnState::Rolled {
             dice,
             rolls_left: rolls_left - 1,
@@ -161,6 +192,11 @@ impl<'a> Game<'a> {
             .find(|choice| choice.category == category)
             .ok_or(Refusal::NotAllowed(category))?;
         card.score(choice);
+        self.log.push(Step::Score {
+            player: self.current,
+            dice,
+            choice,
+        });
         self.current = (self.current + 1) % self.players.len();
         self.turn = TurnState::Start;
         self.held = [false; 5];
