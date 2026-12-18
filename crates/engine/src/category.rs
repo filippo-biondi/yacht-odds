@@ -5,7 +5,7 @@ use crate::dice::Face;
 /// The thirteen boxes of the score card: the upper ones count a face, the lower ones score
 /// patterns. Ordered as on the card, upper section first.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(into = "&'static str", try_from = "String")]
 pub enum Category {
     Upper(Face),
     ThreeOfAKind,
@@ -67,5 +67,49 @@ impl Category {
             Category::Yacht => 11,
             Category::Chance => 12,
         }
+    }
+}
+
+/// Each box's name, as it's saved, by the box's place.
+const NAMES: [&str; 13] = [
+    "ones",
+    "twos",
+    "threes",
+    "fours",
+    "fives",
+    "sixes",
+    "threeOfAKind",
+    "fourOfAKind",
+    "fullHouse",
+    "smallStraight",
+    "largeStraight",
+    "yacht",
+    "chance",
+];
+
+/// A name that no box has.
+#[derive(Debug, PartialEq, Eq)]
+pub struct NotABox(pub String);
+
+impl std::fmt::Display for NotABox {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter) -> std::fmt::Result {
+        let name = &self.0;
+        write!(formatter, "no box is called {name}")
+    }
+}
+
+/// A box as its name, as it's saved: a string, so that it can name a box in a saved card.
+impl From<Category> for &'static str {
+    fn from(category: Category) -> &'static str {
+        NAMES[category.place()]
+    }
+}
+
+impl TryFrom<String> for Category {
+    type Error = NotABox;
+
+    fn try_from(name: String) -> Result<Category, NotABox> {
+        let named = |&category: &Category| <&str>::from(category) == name;
+        Category::all().find(named).ok_or(NotABox(name))
     }
 }

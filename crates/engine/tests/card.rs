@@ -132,3 +132,25 @@ fn is_complete_once_every_box_is_filled() {
 fn a_box_is_filled_once() {
     card(&[(Chance, 20), (Chance, 10)]);
 }
+
+#[test]
+fn a_card_is_saved_and_loaded_with_its_upper_and_lower_boxes() {
+    let mut card = ScoreCard::default();
+    for (category, points) in [(Upper(Six), 18), (Upper(One), 3), (FullHouse, 25)] {
+        card.score(Choice {
+            category,
+            points,
+            yacht_bonus: false,
+        });
+    }
+    let saved = serde_json::to_string(&card).expect("saved");
+    assert_eq!(
+        saved,
+        r#"{"scores":{"ones":3,"sixes":18,"fullHouse":25},"yachtBonuses":0}"#
+    );
+    assert_eq!(
+        serde_json::from_str::<ScoreCard>(&saved).expect("loaded"),
+        card
+    );
+    assert!(serde_json::from_str::<Category>(r#""sevens""#).is_err());
+}
