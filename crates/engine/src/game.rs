@@ -12,6 +12,8 @@ use crate::{Category, Choice, Dice, Face, HoldIndex, ScoreCard, TurnState};
 pub struct Player {
     pub name: String,
     pub bot: Option<Bot>,
+    /// Empty if not given, as for a new player.
+    #[serde(default)]
     pub card: ScoreCard,
 }
 
@@ -40,6 +42,24 @@ pub enum Refusal {
     /// The dice can't go in this box: it's filled, or a Joker must go in another.
     NotAllowed(Category),
 }
+
+/// Why, as the player is told.
+impl std::fmt::Display for Refusal {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter) -> std::fmt::Result {
+        match self {
+            Refusal::Over => write!(formatter, "the game is over"),
+            Refusal::NotRolled => write!(formatter, "the dice aren't rolled yet"),
+            Refusal::NoRollLeft => write!(formatter, "no roll is left this turn"),
+            Refusal::AllHeld => write!(formatter, "all five dice are held, so none would roll"),
+            Refusal::NotAllowed(category) => {
+                let name = <&str>::from(*category);
+                write!(formatter, "the dice can't go in {name}")
+            }
+        }
+    }
+}
+
+impl std::error::Error for Refusal {}
 
 /// A step of the game, as it happened: enough to go over each turn again, roll by roll.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

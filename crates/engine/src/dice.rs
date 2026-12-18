@@ -43,6 +43,8 @@ impl std::fmt::Display for NotAFace {
     }
 }
 
+impl std::error::Error for NotAFace {}
+
 /// A face as its pips, as it's saved.
 impl From<Face> for u8 {
     fn from(face: Face) -> u8 {

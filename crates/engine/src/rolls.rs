@@ -155,6 +155,8 @@ impl std::fmt::Display for TooManyHeld {
     }
 }
 
+impl std::error::Error for TooManyHeld {}
+
 /// A hold as its faces, as it's saved.
 impl TryFrom<Vec<Face>> for HoldIndex {
     type Error = TooManyHeld;

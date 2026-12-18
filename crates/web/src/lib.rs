@@ -1,6 +1,10 @@
 //! The engine as the browser calls it, through WebAssembly: what the app needs, in shapes
 //! TypeScript takes.
 
+mod game;
+
+pub use game::WebGame;
+
 use engine::ScoreCard;
 use engine::solver::StateValues;
 use wasm_bindgen::prelude::*;

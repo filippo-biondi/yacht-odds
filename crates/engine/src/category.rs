@@ -98,6 +98,8 @@ impl std::fmt::Display for NotABox {
     }
 }
 
+impl std::error::Error for NotABox {}
+
 /// A box as its name, as it's saved: a string, so that it can name a box in a saved card.
 impl From<Category> for &'static str {
     fn from(category: Category) -> &'static str {
