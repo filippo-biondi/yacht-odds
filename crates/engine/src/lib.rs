@@ -10,6 +10,7 @@ pub mod game;
 mod numbered;
 pub mod odds;
 mod play;
+pub mod review;
 pub mod rolls;
 pub mod scoring;
 pub mod solver;
