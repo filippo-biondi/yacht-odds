@@ -144,6 +144,12 @@ impl<'a> Analysis<'a> {
         luck_among(points, others, endings.out_of)
     }
 
+    /// The boxes perfect play may end the turn in from where it is, each with its chance, whatever
+    /// the dice and points.
+    pub fn aims(&self, state: &TurnState) -> BTreeMap<Category, Chance> {
+        self.endings(state).aims()
+    }
+
     /// Where perfect play ends the turn from where it is, out of the 6^(5r) ways the dice of the r
     /// rolls to come can fall.
     pub fn endings(&self, state: &TurnState) -> Endings {
@@ -229,7 +235,7 @@ impl Endings {
     }
 
     /// The boxes the turn can end in, each with its chance, whatever the dice and points.
-    pub fn aims(&self) -> BTreeMap<Category, Chance> {
+    fn aims(&self) -> BTreeMap<Category, Chance> {
         let mut aims = BTreeMap::new();
         let ends = self.ways.numbered().filter(|&(_, &ways)| ways > 0);
         for (hand_index, &ways) in ends {

@@ -88,16 +88,14 @@ fn after_the_last_roll_the_turn_ends_in_the_best_choice() {
     let dice = Dice::new([Four; 5]);
     let endings = analysis.endings(&rolled(&dice, 0));
     assert!(endings.chance(&dice).is_sure());
-    let aims = endings.aims();
+    let aims = analysis.aims(&rolled(&dice, 0));
     assert_eq!(aims.len(), 1);
     assert!(aims[&analysis.best_choice(&dice).category].is_sure());
 }
 
 #[test]
 fn the_aims_share_every_way_the_turn_can_go() {
-    let aims = Analysis::new(&VALUES, &midgame())
-        .endings(&TurnState::Start)
-        .aims();
+    let aims = Analysis::new(&VALUES, &midgame()).aims(&TurnState::Start);
     let ways: u64 = aims.values().map(|chance| chance.ways).sum();
     assert_eq!(ways, 6u64.pow(15));
 }

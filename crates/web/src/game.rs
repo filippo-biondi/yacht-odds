@@ -7,7 +7,18 @@ use wasm_bindgen::prelude::*;
 
 /// A game in play, its dice rolled at random.
 #[wasm_bindgen(js_name = Game)]
-pub struct WebGame(Game<'static>);
+pub struct WebGame {
+    game: Game<'static>,
+}
+
+/// The game itself, as the rest of the crate reads it.
+impl std::ops::Deref for WebGame {
+    type Target = Game<'static>;
+
+    fn deref(&self) -> &Game<'static> {
+        &self.game
+    }
+}
 
 #[wasm_bindgen(js_class = Game)]
 impl WebGame {
@@ -16,35 +27,39 @@ impl WebGame {
     #[wasm_bindgen(constructor)]
     pub fn new(players: JsValue) -> Result<WebGame, JsError> {
         let players: Vec<Player> = serde_wasm_bindgen::from_value(players)?;
-        Ok(WebGame(Game::new(players, random_face)))
+        Ok(WebGame {
+            game: Game::new(players, random_face),
+        })
     }
 
     /// A game picked up where it was, from what `state()` gave.
     pub fn resume(state: JsValue) -> Result<WebGame, JsError> {
         let state: GameState = serde_wasm_bindgen::from_value(state)?;
-        Ok(WebGame(Game::resume(state, random_face)))
+        Ok(WebGame {
+            game: Game::resume(state, random_face),
+        })
     }
 
     /// What the game is at, as a plain object, to show it and to save it.
     pub fn state(&self) -> Result<JsValue, JsError> {
         let plain = serde_wasm_bindgen::Serializer::json_compatible();
-        Ok(self.0.state().serialize(&plain)?)
+        Ok(self.game.state().serialize(&plain)?)
     }
 
     /// Holds a die, or lets it go, by its place on the table, 0 to 4.
     pub fn toggle(&mut self, die: usize) -> Result<(), JsError> {
-        Ok(self.0.toggle(die)?)
+        Ok(self.game.toggle(die)?)
     }
 
     /// Rolls the dice not held.
     pub fn roll(&mut self) -> Result<(), JsError> {
-        Ok(self.0.roll()?)
+        Ok(self.game.roll()?)
     }
 
     /// Scores the dice in a box, by its name, such as `"fullHouse"`, and passes the turn on.
     pub fn score(&mut self, category: String) -> Result<(), JsError> {
         let category = Category::try_from(category)?;
-        Ok(self.0.score(category)?)
+        Ok(self.game.score(category)?)
     }
 }
 

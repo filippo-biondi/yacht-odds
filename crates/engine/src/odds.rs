@@ -3,6 +3,8 @@
 
 use std::collections::BTreeMap;
 
+use serde::Serialize;
+
 use crate::numbered::HandIndex;
 use crate::play::BestPlay;
 use crate::rolls::ROLLS;
@@ -10,7 +12,8 @@ use crate::state::State;
 use crate::{Category, Dice, Face, HoldIndex, ScoreCard, TurnState};
 
 /// A chance, as so many ways out of all the ways the dice can fall.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Chance {
     pub ways: u64,
     pub out_of: u64,

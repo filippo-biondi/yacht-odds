@@ -3,7 +3,7 @@
 #![cfg(target_arch = "wasm32")]
 
 use engine::solver::StateValues;
-use js_sys::JSON;
+use js_sys::{Array, JSON, Object, Reflect};
 use wasm_bindgen::JsValue;
 use wasm_bindgen_test::wasm_bindgen_test;
 use yacht_web::{Values, WebGame};
@@ -51,4 +51,35 @@ fn what_the_rules_refuse_is_an_error() {
     assert!(game.score("sevens".to_owned()).is_err(), "no such box");
     let genius = plain(r#"[{"name": "Ann", "bot": "genius"}]"#);
     assert!(WebGame::new(genius).is_err(), "no such bot");
+}
+
+/// A field of a plain object.
+fn field(plain: &JsValue, name: &str) -> JsValue {
+    Reflect::get(plain, &name.into()).expect("a field")
+}
+
+#[wasm_bindgen_test]
+fn the_advice_is_where_the_turn_is() {
+    let values = Values::new(&StateValues::zeros().to_bytes()).expect("values");
+    let mut game = WebGame::new(plain(r#"[{"name": "Ann", "bot": null}]"#)).expect("a player");
+    let before = values.advice(&game).expect("advice");
+    assert_eq!(
+        Object::keys(&Object::from(field(&before, "choices"))).length(),
+        0
+    );
+    assert_eq!(field(&before, "shouldStop").as_bool(), Some(false));
+    game.roll().expect("the first roll");
+    let advice = values.advice(&game).expect("advice");
+    let expected = field(&advice, "expected").as_f64().expect("a number");
+    let choices = Object::from(field(&advice, "choices"));
+    assert_eq!(Object::keys(&choices).length(), 13, "every box is open");
+    for choice in Object::values(&choices).iter() {
+        let after = field(&choice, "expected").as_f64().expect("a number");
+        assert!(after <= expected + 1e-9, "{after} {expected}");
+    }
+    // Which of the five dice to hold, unless scoring now is best
+    let best_hold = field(&advice, "bestHold");
+    if field(&advice, "shouldStop").as_bool() == Some(false) {
+        assert_eq!(Array::from(&best_hold).length(), 5);
+    }
 }
