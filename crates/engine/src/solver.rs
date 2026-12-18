@@ -9,6 +9,7 @@ use crate::{Choice, Dice};
 
 /// For each state, the points still to come on average from the start of its turn, playing
 /// perfectly.
+#[derive(Debug, PartialEq)]
 pub struct StateValues(Vec<f32>);
 
 impl StateValues {
@@ -23,6 +24,22 @@ impl StateValues {
 
     pub fn set(&mut self, state: State, value: f64) {
         self.0[state.number()] = value as f32;
+    }
+
+    /// The values as bytes, to keep: each state's as a little-endian f32, by the state's number.
+    pub fn to_bytes(&self) -> Vec<u8> {
+        self.0
+            .iter()
+            .flat_map(|value| value.to_le_bytes())
+            .collect()
+    }
+
+    /// Values kept as bytes by [`StateValues::to_bytes`]: none if the bytes aren't a value for each
+    /// state.
+    pub fn from_bytes(bytes: &[u8]) -> Option<StateValues> {
+        let (values, _) = bytes.as_chunks::<4>();
+        let values = values.iter().map(|&value| f32::from_le_bytes(value));
+        (bytes.len() == State::COUNT * 4).then(|| StateValues(values.collect()))
     }
 
     /// What scoring a choice in a state is worth in points still to come: its points and bonuses,

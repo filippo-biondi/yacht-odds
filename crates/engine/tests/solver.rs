@@ -38,3 +38,12 @@ fn perfect_play_averages_254_5877_points() {
     let average = values.get(ScoreCard::default().state());
     assert!((average - 254.5877).abs() < 1e-4, "{average}");
 }
+
+#[test]
+fn the_values_kept_as_bytes_come_back_the_same() {
+    let values = StateValues::solve();
+    let bytes = values.to_bytes();
+    assert_eq!(bytes.len(), State::COUNT * 4);
+    assert_eq!(StateValues::from_bytes(&bytes), Some(values));
+    assert_eq!(StateValues::from_bytes(&bytes[1..]), None);
+}
