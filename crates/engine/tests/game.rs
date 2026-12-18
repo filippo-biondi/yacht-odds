@@ -4,7 +4,7 @@ use engine::Category::*;
 use engine::Face::*;
 use engine::analysis::Analysis;
 use engine::bot::{Bot, Move};
-use engine::game::{Game, Player, Refusal, Step};
+use engine::game::{Game, GameState, Player, Refusal, Step};
 use engine::solver::StateValues;
 use engine::{Choice, Dice, Face, HoldIndex, TurnState};
 
@@ -146,4 +146,38 @@ fn the_log_keeps_each_roll_and_score_in_order() {
         },
     ];
     assert_eq!(game.log(), steps);
+}
+
+#[test]
+fn a_game_saved_picks_up_where_it_was() {
+    let players = vec![
+        Player::new("Ann", None),
+        Player::new("Bob", Some(Bot::Easy)),
+    ];
+    let mut game = Game::new(players, faces(5));
+    game.roll().expect("the first roll");
+    game.toggle(1).expect("a roll is left");
+    game.roll().expect("the second roll");
+    game.score(Chance).expect("an open box");
+    game.roll().expect("Bob's first roll");
+    game.toggle(0).expect("a roll is left");
+    let saved = serde_json::to_string(game.state()).expect("saved");
+    let state: GameState = serde_json::from_str(&saved).expect("loaded");
+    let mut resumed = Game::resume(state, faces(6));
+    assert_eq!(resumed.state(), game.state());
+    resumed.roll().expect("Bob's second roll");
+}
+
+#[test]
+fn a_hold_of_five_or_more_is_not_loaded() {
+    for held in [5, 6] {
+        let faces = serde_json::to_string(&vec![Six; held]).expect("saved");
+        let error = serde_json::from_str::<HoldIndex>(&faces).expect_err("too many held");
+        assert_eq!(
+            error.to_string(),
+            format!("{held} dice held: a hold has four at most")
+        );
+    }
+    let four = serde_json::to_string(&[Six; 4]).expect("saved");
+    assert!(serde_json::from_str::<HoldIndex>(&four).is_ok());
 }

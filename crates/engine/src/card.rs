@@ -6,7 +6,8 @@ use crate::scoring::{UPPER_BONUS, UPPER_BONUS_THRESHOLD, YACHT_BONUS};
 use crate::{Category, Dice};
 
 /// A way to score the dice: the box, its points, and whether a Yacht bonus comes with them.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Choice {
     pub category: Category,
     pub points: u16,

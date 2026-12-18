@@ -1,10 +1,13 @@
 //! Where a turn is: before its first roll, or the dice on the table and the rolls left.
 
+use serde::{Deserialize, Serialize};
+
 use crate::Dice;
 
 /// Where a turn is: before its first roll, or with dice rolled. Which dice the player holds is
 /// their choice, not where the turn is, so it goes apart to what needs it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum TurnState {
     /// Before the first roll: no dice yet, and three rolls to come.
     Start,

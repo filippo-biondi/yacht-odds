@@ -3,6 +3,10 @@
 
 use std::ops::{Index, IndexMut};
 
+use serde::{Deserialize, Serialize};
+
+use crate::Face;
+
 /// How many hands there are: the sets of five faces, in no order.
 pub const HANDS: usize = 252;
 
@@ -40,7 +44,8 @@ pub struct HandIndex(usize);
 
 /// Dice held to roll the others, none to four of them, as holding all five is rolling none: the
 /// hold's number, its place among the 210 holds.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(try_from = "Vec<Face>", into = "Vec<Face>")]
 pub struct HoldIndex(usize);
 
 impl Number for HandIndex {

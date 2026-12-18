@@ -6,6 +6,7 @@ use crate::{Category, scoring};
 
 /// The face a die shows, numbered by its pips.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(into = "u8", try_from = "u8")]
 pub enum Face {
     One = 1,
     Two = 2,
@@ -35,6 +36,19 @@ impl Face {
 /// A number of pips that no face shows.
 #[derive(Debug, PartialEq, Eq)]
 pub struct NotAFace(pub u8);
+
+impl std::fmt::Display for NotAFace {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter) -> std::fmt::Result {
+        write!(formatter, "no face shows {} pips", self.0)
+    }
+}
+
+/// A face as its pips, as it's saved.
+impl From<Face> for u8 {
+    fn from(face: Face) -> u8 {
+        face as u8
+    }
+}
 
 impl TryFrom<u8> for Face {
     type Error = NotAFace;

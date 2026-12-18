@@ -1,11 +1,14 @@
 //! A game: the players take turns at their cards, each turn rolling up to three times and then
 //! scoring the dice in a box.
 
+use serde::{Deserialize, Serialize};
+
 use crate::bot::Bot;
 use crate::{Category, Choice, Dice, Face, HoldIndex, ScoreCard, TurnState};
 
 /// Someone at the table: a person, or a bot that plays for itself.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Player {
     pub name: String,
     pub bot: Option<Bot>,
@@ -39,7 +42,8 @@ pub enum Refusal {
 }
 
 /// A step of the game, as it happened: enough to go over each turn again, roll by roll.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum Step {
     /// A player rolled the dice not held and got these dice. Where the turn was before it comes from
     /// the steps before: the turn's start for its first roll, else the dice the roll before gave.
@@ -56,9 +60,11 @@ pub enum Step {
     },
 }
 
-/// A game in play: the players, whose turn it is, where the turn is, which dice are held, the
-/// steps so far, and where the dice's faces come from, for as long as that lasts.
-pub struct Game<'a> {
+/// What a game is at, all that saving it keeps: the players, whose turn it is, where the turn is,
+/// which dice are held, and the steps so far.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GameState {
     players: Vec<Player>,
     /// Whose turn it is, by their place at the table.
     current: usize,
@@ -68,6 +74,11 @@ pub struct Game<'a> {
     held: [bool; 5],
     /// Every step so far, the first first.
     log: Vec<Step>,
+}
+
+/// A game in play: what it's at, and where its dice's faces come from, for as long as that lasts.
+pub struct Game<'a> {
+    state: GameState,
     /// Each face a rolled die shows: at random in play, chosen in tests.
     random_face: Box<dyn FnMut() -> Face + 'a>,
 }
@@ -76,70 +87,87 @@ impl<'a> Game<'a> {
     /// A game of these players, the first to play first, each rolled die showing the next of
     /// `random_face`.
     pub fn new(players: Vec<Player>, random_face: impl FnMut() -> Face + 'a) -> Game<'a> {
-        Game {
+        let state = GameState {
             players,
             current: 0,
             turn: TurnState::Start,
             held: [false; 5],
             log: Vec::new(),
+        };
+        Game::resume(state, random_face)
+    }
+
+    /// A game saved, picked up again where it was, each rolled die showing the next of
+    /// `random_face`.
+    pub fn resume(state: GameState, random_face: impl FnMut() -> Face + 'a) -> Game<'a> {
+        Game {
+            state,
             random_face: Box::new(random_face),
         }
     }
 
+    /// What the game is at, to save it.
+    pub fn state(&self) -> &GameState {
+        &self.state
+    }
+
     pub fn players(&self) -> &[Player] {
-        &self.players
+        &self.state.players
     }
 
     /// The player whose turn it is.
     pub fn current(&self) -> &Player {
-        &self.players[self.current]
+        &self.state.players[self.state.current]
     }
 
     pub fn turn(&self) -> TurnState {
-        self.turn
+        self.state.turn
     }
 
     /// Which of the dice on the table are held, by their place.
     pub fn held(&self) -> [bool; 5] {
-        self.held
+        self.state.held
     }
 
     /// The dice held, to value the hold: none when all five are, as that is rolling none.
     pub fn hold(&self) -> Option<HoldIndex> {
-        match self.turn {
+        match self.state.turn {
             TurnState::Start => Some(HoldIndex::NOTHING),
-            TurnState::Rolled { dice, .. } => HoldIndex::of_dice(&dice, self.held),
+            TurnState::Rolled { dice, .. } => HoldIndex::of_dice(&dice, self.state.held),
         }
     }
 
     /// Every step so far, the first first.
     pub fn log(&self) -> &[Step] {
-        &self.log
+        &self.state.log
     }
 
     /// Whether every card is full.
     pub fn is_over(&self) -> bool {
-        self.players.iter().all(|player| player.card.is_complete())
+        self.state
+            .players
+            .iter()
+            .all(|player| player.card.is_complete())
     }
 
     /// Holds a die, or lets it go, by its place on the table.
     pub fn toggle(&mut self, die: usize) -> Result<(), Refusal> {
         self.may_hold()?;
-        self.held[die] = !self.held[die];
+        self.state.held[die] = !self.state.held[die];
         Ok(())
     }
 
     /// Holds these dice, those already held first, and lets the others go: as a bot holds.
     pub fn set_hold(&mut self, hold: HoldIndex) -> Result<(), Refusal> {
         let dice = self.may_hold()?;
-        self.held = dice.holding(hold.faces(), self.held);
+        self.state.held = dice.holding(hold.faces(), self.state.held);
         Ok(())
     }
 
     /// The dice on the table, to hold some: any time once they're rolled, though with no roll
     /// left, holding changes nothing.
     fn may_hold(&self) -> Result<Dice, Refusal> {
-        match self.turn {
+        match self.state.turn {
             _ if self.is_over() => Err(Refusal::Over),
             TurnState::Start => Err(Refusal::NotRolled),
             TurnState::Rolled { dice, .. } => Ok(dice),
@@ -151,7 +179,7 @@ impl<'a> Game<'a> {
         if self.is_over() {
             return Err(Refusal::Over);
         }
-        let rolls_left = match self.turn {
+        let rolls_left = match self.state.turn {
             TurnState::Start => 3,
             TurnState::Rolled { rolls_left, .. } => rolls_left,
         };
@@ -161,17 +189,17 @@ impl<'a> Game<'a> {
         let Some(hold) = self.hold() else {
             return Err(Refusal::AllHeld);
         };
-        let (turn, held, random_face) = (self.turn, self.held, &mut self.random_face);
+        let (turn, held, random_face) = (self.state.turn, self.state.held, &mut self.random_face);
         let dice = Dice::new(std::array::from_fn(|die| match turn {
             TurnState::Rolled { dice, .. } if held[die] => dice[die],
             _ => random_face(),
         }));
-        self.log.push(Step::Roll {
-            player: self.current,
+        self.state.log.push(Step::Roll {
+            player: self.state.current,
             held: hold,
             dice,
         });
-        self.turn = TurnState::Rolled {
+        self.state.turn = TurnState::Rolled {
             dice,
             rolls_left: rolls_left - 1,
         };
@@ -183,23 +211,23 @@ impl<'a> Game<'a> {
         if self.is_over() {
             return Err(Refusal::Over);
         }
-        let TurnState::Rolled { dice, .. } = self.turn else {
+        let TurnState::Rolled { dice, .. } = self.state.turn else {
             return Err(Refusal::NotRolled);
         };
-        let card = &mut self.players[self.current].card;
+        let card = &mut self.state.players[self.state.current].card;
         let choice = card
             .choices(&dice)
             .find(|choice| choice.category == category)
             .ok_or(Refusal::NotAllowed(category))?;
         card.score(choice);
-        self.log.push(Step::Score {
-            player: self.current,
+        self.state.log.push(Step::Score {
+            player: self.state.current,
             dice,
             choice,
         });
-        self.current = (self.current + 1) % self.players.len();
-        self.turn = TurnState::Start;
-        self.held = [false; 5];
+        self.state.current = (self.state.current + 1) % self.state.players.len();
+        self.state.turn = TurnState::Start;
+        self.state.held = [false; 5];
         Ok(())
     }
 }

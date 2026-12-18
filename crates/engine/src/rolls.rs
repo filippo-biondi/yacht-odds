@@ -124,7 +124,7 @@ impl From<&Dice> for HandIndex {
 }
 
 impl HoldIndex {
-    /// These dice held, in any order: none if all five are, as that is rolling none.
+    /// These dice held, in any order: none for five or more, as holding all five is rolling none.
     pub fn new(faces: &[Face]) -> Option<HoldIndex> {
         (faces.len() < 5).then(|| ROLLS.hold(faces))
     }
@@ -141,6 +141,32 @@ impl HoldIndex {
     /// The faces held, sorted.
     pub fn faces(self) -> &'static [Face] {
         &ROLLS.holds[self]
+    }
+}
+
+/// More dice held than a hold can have, so many: four at most, as holding all five is rolling none.
+#[derive(Debug, PartialEq, Eq)]
+pub struct TooManyHeld(pub usize);
+
+impl std::fmt::Display for TooManyHeld {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter) -> std::fmt::Result {
+        let held = self.0;
+        write!(formatter, "{held} dice held: a hold has four at most")
+    }
+}
+
+/// A hold as its faces, as it's saved.
+impl TryFrom<Vec<Face>> for HoldIndex {
+    type Error = TooManyHeld;
+
+    fn try_from(faces: Vec<Face>) -> Result<HoldIndex, TooManyHeld> {
+        HoldIndex::new(&faces).ok_or(TooManyHeld(faces.len()))
+    }
+}
+
+impl From<HoldIndex> for Vec<Face> {
+    fn from(hold: HoldIndex) -> Vec<Face> {
+        hold.faces().to_vec()
     }
 }
 
