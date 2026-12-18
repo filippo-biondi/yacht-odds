@@ -37,6 +37,13 @@ To time the solver, a turn and every state:
 cargo run --release --example bench
 ```
 
+The app loads the values of perfect play rather than solve every state. To
+solve them and write them to `values.bin`:
+
+```bash
+cargo run --release --bin solve -- values.bin
+```
+
 ## License
 
 [GPL-3.0-or-later](LICENSE).
