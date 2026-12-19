@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 use crate::analysis::Analysis;
 use crate::numbered::HandIndex;
 use crate::rolls::ROLLS;
-use crate::{Choice, HoldIndex, TurnState};
+use crate::{Choice, TurnState};
 
 /// A bot, by how well it plays.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -17,41 +17,39 @@ pub enum Bot {
     Optimal,
 }
 
-/// A move in a turn: hold these dice and roll the others, or score a choice.
-#[derive(Clone, Debug, PartialEq, Eq)]
+/// A move in a turn: hold these dice, by their place on the table, and roll the others, or score
+/// a choice.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub enum Move {
-    Roll { held: HoldIndex },
+    Roll { held: [bool; 5] },
     Score(Choice),
 }
 
 impl Bot {
-    /// The bot's next move from where the turn is. A bot that isn't optimal draws on `random` for
-    /// numbers from 0 to 1.
+    /// The bot's next move from where the turn is, the dice `held` now by their place. A bot that
+    /// isn't optimal draws on `random` for numbers from 0 to 1.
     pub fn next_move(
         self,
         analysis: &Analysis,
         state: &TurnState,
+        held: [bool; 5],
         random: impl FnMut() -> f64,
     ) -> Move {
-        let TurnState::Rolled { dice, rolls_left } = state else {
-            return Move::Roll {
-                held: HoldIndex::NOTHING,
-            };
-        };
         let Some(temperature) = self.temperature() else {
-            return match analysis.best_hold(state) {
-                Some(held) if !analysis.should_stop(state) => Move::Roll { held },
-                _ => Move::Score(analysis.best_choice(dice)),
-            };
+            return analysis.best_move(state, held);
+        };
+        let TurnState::Rolled { dice, rolls_left } = state else {
+            return Move::Roll { held: [false; 5] };
         };
         let mut moves: Vec<(Move, f64)> = analysis
             .choices(dice)
             .map(|choice| (Move::Score(choice), analysis.expected_after(choice)))
             .collect();
         if *rolls_left > 0 {
-            for &hold_index in ROLLS.holds_of(HandIndex::from(dice)) {
-                let held = hold_index;
-                let worth = analysis.expected_holding(state, held);
+            for &hold in ROLLS.holds_of(HandIndex::from(dice)) {
+                let worth = analysis.expected_holding(state, hold);
+                let held = dice.holding(hold.faces(), held);
                 moves.push((Move::Roll { held }, worth));
             }
         }

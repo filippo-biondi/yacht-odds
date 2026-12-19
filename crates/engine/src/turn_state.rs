@@ -2,7 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::Dice;
+use crate::{Dice, HoldIndex};
 
 /// Where a turn is: before its first roll, or with dice rolled. Which dice the player holds is
 /// their choice, not where the turn is, so it goes apart to what needs it.
@@ -13,4 +13,15 @@ pub enum TurnState {
     Start,
     /// Dice rolled, with 0 to 2 rolls left.
     Rolled { dice: Dice, rolls_left: usize },
+}
+
+impl TurnState {
+    /// The dice held, by their place on the table, as a hold to value: nothing before the first
+    /// roll, and none when all five are, as that is rolling none.
+    pub(crate) fn hold(&self, held: [bool; 5]) -> Option<HoldIndex> {
+        match self {
+            TurnState::Start => Some(HoldIndex::NOTHING),
+            TurnState::Rolled { dice, .. } => HoldIndex::of_dice(dice, held),
+        }
+    }
 }

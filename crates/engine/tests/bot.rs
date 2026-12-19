@@ -20,13 +20,12 @@ fn random(seed: u64) -> impl FnMut() -> f64 {
     }
 }
 
-/// The dice held, with the others rolled.
-fn roll(held: &[Face], random: &mut impl FnMut() -> f64) -> Dice {
-    let mut faces = held.to_vec();
-    while faces.len() < 5 {
-        faces.push(Face::ALL[(random() * 6.0) as usize]);
-    }
-    Dice::new(faces.try_into().expect("five dice"))
+/// The dice held, by their place, with the others rolled: all of them before the first roll.
+fn roll(state: &TurnState, held: [bool; 5], random: &mut impl FnMut() -> f64) -> Dice {
+    Dice::new(std::array::from_fn(|die| match state {
+        TurnState::Rolled { dice, .. } if held[die] => dice[die],
+        _ => Face::ALL[(random() * 6.0) as usize],
+    }))
 }
 
 /// A bot's final score on average, over some games.
@@ -38,15 +37,17 @@ fn average(bot: Bot, games: u32) -> f64 {
         while !card.is_complete() {
             let analysis = Analysis::new(&VALUES, &card);
             let mut state = TurnState::Start;
+            let mut held_now = [false; 5];
             loop {
-                match bot.next_move(&analysis, &state, &mut random) {
+                match bot.next_move(&analysis, &state, held_now, &mut random) {
                     Move::Roll { held } => {
                         let rolls_left = match state {
                             TurnState::Start => 2,
                             TurnState::Rolled { rolls_left, .. } => rolls_left - 1,
                         };
-                        let dice = roll(held.faces(), &mut random);
+                        let dice = roll(&state, held, &mut random);
                         state = TurnState::Rolled { dice, rolls_left };
+                        held_now = held;
                     }
                     Move::Score(choice) => {
                         card.score(choice);

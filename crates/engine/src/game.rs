@@ -157,10 +157,7 @@ impl<'a> Game<'a> {
 
     /// The dice held, to value the hold: none when all five are, as that is rolling none.
     pub(crate) fn hold(&self) -> Option<HoldIndex> {
-        match self.state.turn {
-            TurnState::Start => Some(HoldIndex::NOTHING),
-            TurnState::Rolled { dice, .. } => HoldIndex::of_dice(&dice, self.state.held),
-        }
+        self.state.turn.hold(self.state.held)
     }
 
     /// Every step so far, the first first.
@@ -180,13 +177,6 @@ impl<'a> Game<'a> {
     pub fn toggle(&mut self, die: usize) -> Result<(), Refusal> {
         self.may_hold()?;
         self.state.held[die] = !self.state.held[die];
-        Ok(())
-    }
-
-    /// Holds these dice, those already held first, and lets the others go: as a bot holds.
-    pub(crate) fn set_hold(&mut self, hold: HoldIndex) -> Result<(), Refusal> {
-        let dice = self.may_hold()?;
-        self.state.held = dice.holding(hold.faces(), self.state.held);
         Ok(())
     }
 
@@ -273,12 +263,9 @@ impl<'a> Game<'a> {
         let bot = player.bot.ok_or(Refusal::NotABot)?;
         let analysis = Analysis::new(values, &player.card);
         let state = self.turn();
-        match bot.next_move(&analysis, &state, random) {
+        match bot.next_move(&analysis, &state, self.held(), random) {
             Move::Roll { held } => {
-                // Before the first roll there are no dice to hold
-                if state != TurnState::Start {
-                    self.set_hold(held)?;
-                }
+                self.state.held = held;
                 self.roll()
             }
             Move::Score(choice) => self.score(choice.category),

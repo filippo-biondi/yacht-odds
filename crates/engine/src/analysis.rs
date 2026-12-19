@@ -3,6 +3,9 @@
 
 use std::collections::BTreeMap;
 
+use serde::Serialize;
+
+use crate::bot::Move;
 use crate::numbered::{ByHand, HandIndex, HoldIndex};
 use crate::odds::Chance;
 use crate::rolls::ROLLS;
@@ -27,7 +30,8 @@ pub struct Endings {
 /// How lucky a roll or a turn was: how many points of final score expected it gained or lost, and
 /// of the ways the dice could fall, those that do as well or better, and those that do as badly or
 /// worse.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Luck {
     pub points: f64,
     pub as_good: Chance,
@@ -102,6 +106,20 @@ impl<'a> Analysis<'a> {
                 Some(hold_index)
             }
             _ => None,
+        }
+    }
+
+    /// The move perfect play makes from where the turn is, its dice held by their place: of the
+    /// dice alike, those `held` now first.
+    pub fn best_move(&self, state: &TurnState, held: [bool; 5]) -> Move {
+        match state {
+            TurnState::Start => Move::Roll { held: [false; 5] },
+            TurnState::Rolled { dice, .. } => match self.best_hold(state) {
+                Some(hold) if !self.should_stop(state) => Move::Roll {
+                    held: dice.holding(hold.faces(), held),
+                },
+                _ => Move::Score(self.best_choice(dice)),
+            },
         }
     }
 
