@@ -3,6 +3,7 @@
 
 mod advice;
 mod game;
+mod odds;
 
 pub use game::WebGame;
 

@@ -83,3 +83,30 @@ fn the_advice_is_where_the_turn_is() {
         assert_eq!(Array::from(&best_hold).length(), 5);
     }
 }
+
+#[wasm_bindgen_test]
+fn each_open_box_has_its_odds() {
+    let mut game = WebGame::new(plain(r#"[{"name": "Ann", "bot": null}]"#)).expect("a player");
+    let odds = Array::from(&game.box_odds().expect("odds"));
+    assert_eq!(odds.length(), 13, "every box is open");
+    // Chance is made whatever the dice
+    let chance = odds.get(12);
+    assert_eq!(
+        field(&chance, "category").as_string().as_deref(),
+        Some("chance")
+    );
+    let holding = field(&chance, "chanceHolding");
+    assert_eq!(
+        field(&holding, "ways").as_f64(),
+        field(&holding, "outOf").as_f64()
+    );
+    // Holding all five, the odds are of the dice as they are: each made or not
+    game.roll().expect("the first roll");
+    for die in 0..5 {
+        game.toggle(die).expect("a roll is left");
+    }
+    for chance in Array::from(&game.box_odds().expect("odds")).iter() {
+        let holding = field(&chance, "chanceHolding");
+        assert_eq!(field(&holding, "outOf").as_f64(), Some(1.0));
+    }
+}

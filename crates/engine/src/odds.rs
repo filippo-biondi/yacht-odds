@@ -122,7 +122,8 @@ fn chance(ways: f64, rolls: usize) -> Chance {
 
 /// A box's chance of being made this turn, playing for it alone: holding the dice held now, and
 /// holding what makes it likeliest. For an upper box, how many of its face that means.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct BoxChance {
     pub category: Category,
     pub chance_holding: Chance,
