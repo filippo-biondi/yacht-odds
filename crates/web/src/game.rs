@@ -8,7 +8,7 @@ use wasm_bindgen::prelude::*;
 /// A game in play, its dice rolled at random.
 #[wasm_bindgen(js_name = Game)]
 pub struct WebGame {
-    game: Game<'static>,
+    pub(crate) game: Game<'static>,
 }
 
 /// The game itself, as the rest of the crate reads it.
@@ -44,6 +44,12 @@ impl WebGame {
     pub fn state(&self) -> Result<JsValue, JsError> {
         let plain = serde_wasm_bindgen::Serializer::json_compatible();
         Ok(self.game.state().serialize(&plain)?)
+    }
+
+    /// Whether every card is full.
+    #[wasm_bindgen(js_name = isOver)]
+    pub fn is_over(&self) -> bool {
+        self.game.is_over()
     }
 
     /// Holds a die, or lets it go, by its place on the table, 0 to 4.

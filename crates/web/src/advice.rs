@@ -4,6 +4,7 @@
 use std::collections::BTreeMap;
 
 use engine::analysis::Analysis;
+use engine::game::Refusal;
 use engine::odds::Chance;
 use engine::{Category, Choice, TurnState};
 use serde::Serialize;
@@ -46,6 +47,10 @@ impl Values {
     /// Advice for the turn at hand in a game, as a plain object: `{ expected, expectedHolding,
     /// bestHold, shouldStop, choices, aims }`.
     pub fn advice(&self, game: &WebGame) -> Result<JsValue, JsError> {
+        // A full card has nothing to analyse
+        if game.is_over() {
+            return Err(Refusal::Over.into());
+        }
         let analysis = Analysis::new(self, &game.current().card);
         let state = game.turn();
         let (best_hold, choices) = match state {

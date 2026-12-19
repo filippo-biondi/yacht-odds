@@ -110,3 +110,21 @@ fn each_open_box_has_its_odds() {
         assert_eq!(field(&holding, "outOf").as_f64(), Some(1.0));
     }
 }
+
+#[wasm_bindgen_test]
+fn bots_play_a_game_through_move_by_move() {
+    let values = Values::new(&StateValues::zeros().to_bytes()).expect("values");
+    let players = plain(r#"[{"name": "Ann", "bot": "optimal"}, {"name": "Bob", "bot": "easy"}]"#);
+    let mut game = WebGame::new(players).expect("two bots");
+    // 26 turns, each of 1 to 3 rolls and a score
+    let mut moves = 0;
+    while !game.is_over() && moves < 26 * 4 {
+        game.play_bot(&values).expect("a bot's move");
+        moves += 1;
+    }
+    assert!(game.is_over(), "{moves} moves");
+    assert!(game.play_bot(&values).is_err(), "the game is over");
+    assert!(values.advice(&game).is_err(), "the game is over");
+    let mut people = WebGame::new(plain(r#"[{"name": "Ann", "bot": null}]"#)).expect("a person");
+    assert!(people.play_bot(&values).is_err(), "a person's turn");
+}

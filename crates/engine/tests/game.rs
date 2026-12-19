@@ -2,8 +2,7 @@ use std::sync::LazyLock;
 
 use engine::Category::*;
 use engine::Face::*;
-use engine::analysis::Analysis;
-use engine::bot::{Bot, Move};
+use engine::bot::Bot;
 use engine::game::{Game, GameState, Player, Refusal, Step};
 use engine::solver::StateValues;
 use engine::{Choice, Dice, Face, HoldIndex, TurnState};
@@ -77,36 +76,21 @@ fn two_bots_fill_their_cards_in_turn() {
     let bot = Some(Bot::Optimal);
     let players = vec![Player::new("Ann", bot), Player::new("Bob", bot)];
     let mut game = Game::new(players, faces(3));
-    let mut bot_random = random(4);
-    let mut turns = 0;
-    while !game.is_over() {
-        let player = game.current();
-        let bot = player.bot.expect("a bot");
-        let analysis = Analysis::new(&VALUES, &player.card);
-        loop {
-            match bot.next_move(&analysis, &game.turn(), &mut bot_random) {
-                Move::Roll { held } => {
-                    // Before the first roll there are no dice to hold
-                    if game.turn() != TurnState::Start {
-                        game.set_hold(held).expect("a roll is left");
-                    }
-                    game.roll().expect("a roll is left");
-                }
-                Move::Score(choice) => {
-                    game.score(choice.category).expect("an open box");
-                    break;
-                }
-            }
-        }
-        turns += 1;
+    let mut random = random(4);
+    // 26 turns, each of 1 to 3 rolls and a score
+    let mut moves = 0;
+    while !game.is_over() && moves < 26 * 4 {
+        game.play_bot(&VALUES, &mut random).expect("a bot's move");
+        moves += 1;
     }
-    assert_eq!(turns, 26);
     assert!(
         game.players()
             .iter()
             .all(|player| player.card.is_complete())
     );
-    assert_eq!(game.roll(), Err(Refusal::Over));
+    assert_eq!(game.play_bot(&VALUES, &mut random), Err(Refusal::Over));
+    let mut people = Game::new(vec![Player::new("Ann", None)], faces(5));
+    assert_eq!(people.play_bot(&VALUES, &mut random), Err(Refusal::NotABot));
 }
 
 #[test]

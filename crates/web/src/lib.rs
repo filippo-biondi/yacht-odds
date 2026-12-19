@@ -2,6 +2,7 @@
 //! TypeScript takes.
 
 mod advice;
+mod bot;
 mod game;
 mod odds;
 

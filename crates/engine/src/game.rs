@@ -3,7 +3,9 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::bot::Bot;
+use crate::analysis::Analysis;
+use crate::bot::{Bot, Move};
+use crate::solver::StateValues;
 use crate::{Category, Choice, Dice, Face, HoldIndex, ScoreCard, TurnState};
 
 /// Someone at the table: a person, or a bot that plays for itself.
@@ -41,6 +43,8 @@ pub enum Refusal {
     AllHeld,
     /// The dice can't go in this box: it's filled, or a Joker must go in another.
     NotAllowed(Category),
+    /// It's a person's turn: there's no bot to play for.
+    NotABot,
 }
 
 /// Why, as the player is told.
@@ -51,6 +55,7 @@ impl std::fmt::Display for Refusal {
             Refusal::NotRolled => write!(formatter, "the dice aren't rolled yet"),
             Refusal::NoRollLeft => write!(formatter, "no roll is left this turn"),
             Refusal::AllHeld => write!(formatter, "all five dice are held, so none would roll"),
+            Refusal::NotABot => write!(formatter, "it's a person's turn"),
             Refusal::NotAllowed(category) => {
                 let name = <&str>::from(*category);
                 write!(formatter, "the dice can't go in {name}")
@@ -249,5 +254,33 @@ impl<'a> Game<'a> {
         self.state.turn = TurnState::Start;
         self.state.held = [false; 5];
         Ok(())
+    }
+
+    /// Plays the next move of the bot whose turn it is, by the values of perfect play: holding dice
+    /// and rolling the others, or scoring them. A bot that isn't optimal draws on `random` for
+    /// numbers from 0 to 1.
+    pub fn play_bot(
+        &mut self,
+        values: &StateValues,
+        random: impl FnMut() -> f64,
+    ) -> Result<(), Refusal> {
+        // A full card has nothing to analyse
+        if self.is_over() {
+            return Err(Refusal::Over);
+        }
+        let player = self.current();
+        let bot = player.bot.ok_or(Refusal::NotABot)?;
+        let analysis = Analysis::new(values, &player.card);
+        let state = self.turn();
+        match bot.next_move(&analysis, &state, random) {
+            Move::Roll { held } => {
+                // Before the first roll there are no dice to hold
+                if state != TurnState::Start {
+                    self.set_hold(held)?;
+                }
+                self.roll()
+            }
+            Move::Score(choice) => self.score(choice.category),
+        }
     }
 }
