@@ -1,6 +1,7 @@
 //! The dice game Yacht, by the rules of its best-known version: thirteen boxes, the upper bonus,
 //! Yacht bonuses and the Joker.
 
+pub mod advice;
 pub mod analysis;
 pub mod bot;
 pub mod card;

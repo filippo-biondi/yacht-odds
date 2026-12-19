@@ -1,10 +1,7 @@
 //! The engine as the browser calls it, through WebAssembly: what the app needs, in shapes
 //! TypeScript takes.
 
-mod advice;
-mod bot;
 mod game;
-mod odds;
 
 pub use game::WebGame;
 

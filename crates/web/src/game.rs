@@ -5,6 +5,8 @@ use engine::{Category, Face};
 use serde::Serialize;
 use wasm_bindgen::prelude::*;
 
+use crate::Values;
+
 /// A game in play, its dice rolled at random.
 #[wasm_bindgen(js_name = Game)]
 pub struct WebGame {
@@ -42,8 +44,7 @@ impl WebGame {
 
     /// What the game is at, as a plain object, to show it and to save it.
     pub fn state(&self) -> Result<JsValue, JsError> {
-        let plain = serde_wasm_bindgen::Serializer::json_compatible();
-        Ok(self.game.state().serialize(&plain)?)
+        plain(self.game.state())
     }
 
     /// Whether every card is full.
@@ -67,6 +68,38 @@ impl WebGame {
         let category = Category::try_from(category)?;
         Ok(self.game.score(category)?)
     }
+
+    /// Plays the next move of the bot whose turn it is, by perfect play's values: holding dice and
+    /// rolling the others, or scoring them. An error on a person's turn.
+    #[wasm_bindgen(js_name = playBot)]
+    pub fn play_bot(&mut self, values: &Values) -> Result<(), JsError> {
+        Ok(self.game.play_bot(values, js_sys::Math::random)?)
+    }
+
+    /// Each box the dice on the table may go in, with what they score there: `{ box: { points,
+    /// yachtBonus } }`.
+    pub fn choices(&self) -> Result<JsValue, JsError> {
+        plain(&self.game.choices())
+    }
+
+    /// Perfect play's advice for the turn at hand: `{ expected, expectedHolding, bestHold,
+    /// shouldStop, choices, aims }`.
+    pub fn advice(&self, values: &Values) -> Result<JsValue, JsError> {
+        plain(&self.game.advice(values)?)
+    }
+
+    /// Each open box's chance of being made this turn, in the card's order: `[{ category,
+    /// chanceHolding, bestChance, atLeast }]`.
+    #[wasm_bindgen(js_name = boxOdds)]
+    pub fn box_odds(&self) -> Result<JsValue, JsError> {
+        plain(&self.game.box_odds())
+    }
+}
+
+/// Something of the engine's as a plain object, as JavaScript reads it.
+fn plain(value: &impl Serialize) -> Result<JsValue, JsError> {
+    let plain = serde_wasm_bindgen::Serializer::json_compatible();
+    Ok(value.serialize(&plain)?)
 }
 
 /// A face at random, as a die shows.

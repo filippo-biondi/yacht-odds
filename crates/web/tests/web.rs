@@ -62,21 +62,24 @@ fn field(plain: &JsValue, name: &str) -> JsValue {
 fn the_advice_is_where_the_turn_is() {
     let values = Values::new(&StateValues::zeros().to_bytes()).expect("values");
     let mut game = WebGame::new(plain(r#"[{"name": "Ann", "bot": null}]"#)).expect("a player");
-    let before = values.advice(&game).expect("advice");
+    let before = game.advice(&values).expect("advice");
     assert_eq!(
         Object::keys(&Object::from(field(&before, "choices"))).length(),
         0
     );
     assert_eq!(field(&before, "shouldStop").as_bool(), Some(false));
     game.roll().expect("the first roll");
-    let advice = values.advice(&game).expect("advice");
+    let advice = game.advice(&values).expect("advice");
     let expected = field(&advice, "expected").as_f64().expect("a number");
     let choices = Object::from(field(&advice, "choices"));
     assert_eq!(Object::keys(&choices).length(), 13, "every box is open");
     for choice in Object::values(&choices).iter() {
-        let after = field(&choice, "expected").as_f64().expect("a number");
+        let after = choice.as_f64().expect("a number");
         assert!(after <= expected + 1e-9, "{after} {expected}");
     }
+    // What the dice score in each box
+    let scores = Object::from(game.choices().expect("choices"));
+    assert_eq!(Object::keys(&scores).length(), 13);
     // Which of the five dice to hold, unless scoring now is best
     let best_hold = field(&advice, "bestHold");
     if field(&advice, "shouldStop").as_bool() == Some(false) {
@@ -124,7 +127,7 @@ fn bots_play_a_game_through_move_by_move() {
     }
     assert!(game.is_over(), "{moves} moves");
     assert!(game.play_bot(&values).is_err(), "the game is over");
-    assert!(values.advice(&game).is_err(), "the game is over");
+    assert!(game.advice(&values).is_err(), "the game is over");
     let mut people = WebGame::new(plain(r#"[{"name": "Ann", "bot": null}]"#)).expect("a person");
     assert!(people.play_bot(&values).is_err(), "a person's turn");
 }
