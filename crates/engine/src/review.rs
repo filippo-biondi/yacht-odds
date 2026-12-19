@@ -75,6 +75,13 @@ fn review_turn(
         let Step::Roll { held, dice, .. } = *step else {
             continue;
         };
+        // The game rolls nothing with all five held, so none is logged
+        let held = match before {
+            TurnState::Start => HoldIndex::NOTHING,
+            TurnState::Rolled { dice, .. } => {
+                HoldIndex::of_dice(&dice, held).expect("four dice held at most")
+            }
+        };
         let best_hold = match before {
             TurnState::Start => Some(HoldIndex::NOTHING),
             _ if analysis.should_stop(&before) => None,

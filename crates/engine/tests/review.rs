@@ -1,11 +1,10 @@
 use std::sync::LazyLock;
 
-use engine::analysis::Analysis;
-use engine::bot::{Bot, Move};
+use engine::Face;
+use engine::bot::Bot;
 use engine::game::{Game, Player};
 use engine::review::{TurnReview, review};
 use engine::solver::StateValues;
-use engine::{Face, TurnState};
 
 /// Solved once for all the tests here: a few seconds.
 static VALUES: LazyLock<StateValues> = LazyLock::new(StateValues::solve);
@@ -29,22 +28,7 @@ fn reviewed(bot: Bot, seed: u64) -> (Vec<TurnReview>, u16) {
     let mut game = Game::new(vec![Player::new("Bot", Some(bot))], random_face);
     let mut random = random(seed + 1);
     while !game.is_over() {
-        let analysis = Analysis::new(&VALUES, &game.current().card);
-        loop {
-            match bot.next_move(&analysis, &game.turn(), &mut random) {
-                Move::Roll { held } => {
-                    // Before the first roll there are no dice to hold
-                    if game.turn() != TurnState::Start {
-                        game.set_hold(held).expect("a roll is left");
-                    }
-                    game.roll().expect("a roll is left");
-                }
-                Move::Score(choice) => {
-                    game.score(choice.category).expect("an open box");
-                    break;
-                }
-            }
-        }
+        game.play_bot(&VALUES, &mut random).expect("a bot's move");
     }
     (review(&VALUES, game.log()), game.players()[0].card.total())
 }

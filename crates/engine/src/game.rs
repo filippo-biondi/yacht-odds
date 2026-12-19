@@ -70,11 +70,12 @@ impl std::error::Error for Refusal {}
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum Step {
-    /// A player rolled the dice not held and got these dice. Where the turn was before it comes from
-    /// the steps before: the turn's start for its first roll, else the dice the roll before gave.
+    /// A player rolled the dice not held, those held by their place on the table, and got these
+    /// dice. Where the turn was before it comes from the steps before: the turn's start for its first
+    /// roll, else the dice the roll before gave.
     Roll {
         player: usize,
-        held: HoldIndex,
+        held: [bool; 5],
         dice: Dice,
     },
     /// A player scored these dice in a box.
@@ -155,7 +156,7 @@ impl<'a> Game<'a> {
     }
 
     /// The dice held, to value the hold: none when all five are, as that is rolling none.
-    pub fn hold(&self) -> Option<HoldIndex> {
+    pub(crate) fn hold(&self) -> Option<HoldIndex> {
         match self.state.turn {
             TurnState::Start => Some(HoldIndex::NOTHING),
             TurnState::Rolled { dice, .. } => HoldIndex::of_dice(&dice, self.state.held),
@@ -183,7 +184,7 @@ impl<'a> Game<'a> {
     }
 
     /// Holds these dice, those already held first, and lets the others go: as a bot holds.
-    pub fn set_hold(&mut self, hold: HoldIndex) -> Result<(), Refusal> {
+    pub(crate) fn set_hold(&mut self, hold: HoldIndex) -> Result<(), Refusal> {
         let dice = self.may_hold()?;
         self.state.held = dice.holding(hold.faces(), self.state.held);
         Ok(())
@@ -211,9 +212,9 @@ impl<'a> Game<'a> {
         if rolls_left == 0 {
             return Err(Refusal::NoRollLeft);
         }
-        let Some(hold) = self.hold() else {
+        if self.hold().is_none() {
             return Err(Refusal::AllHeld);
-        };
+        }
         let (turn, held, random_face) = (self.state.turn, self.state.held, &mut self.random_face);
         let dice = Dice::new(std::array::from_fn(|die| match turn {
             TurnState::Rolled { dice, .. } if held[die] => dice[die],
@@ -221,7 +222,7 @@ impl<'a> Game<'a> {
         }));
         self.state.log.push(Step::Roll {
             player: self.state.current,
-            held: hold,
+            held,
             dice,
         });
         self.state.turn = TurnState::Rolled {

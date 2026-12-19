@@ -67,7 +67,6 @@ fn the_held_dice_stay_as_the_others_roll() {
     for die in [1, 3, 4] {
         game.toggle(die).expect("a roll is left");
     }
-    assert_eq!(game.hold(), None);
     assert_eq!(game.roll(), Err(Refusal::AllHeld));
 }
 
@@ -111,12 +110,12 @@ fn the_log_keeps_each_roll_and_score_in_order() {
     let steps = [
         Step::Roll {
             player: 0,
-            held: HoldIndex::NOTHING,
+            held: [false; 5],
             dice: first,
         },
         Step::Roll {
             player: 0,
-            held: HoldIndex::new(&[One, Three]).expect("two dice"),
+            held: [true, false, true, false, false],
             dice: second,
         },
         Step::Score {
