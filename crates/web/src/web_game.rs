@@ -1,6 +1,7 @@
 //! A game, as the app plays it: its moves, and what it's at as a plain object, to show and to save.
 
 use engine::advice::{advice, box_odds};
+use engine::review::review;
 use game::{Category, Face, Game, GameState, Player};
 use serde::Serialize;
 use wasm_bindgen::prelude::*;
@@ -88,6 +89,13 @@ impl WebGame {
     #[wasm_bindgen(js_name = boxOdds)]
     pub fn box_odds(&self, held: JsValue) -> Result<JsValue, JsError> {
         plain(&box_odds(&self.game, dice_held(held)?))
+    }
+
+    /// Each turn so far gone over, in order, the one in play last as far as it went, by perfect
+    /// play's values: `[{ player, rolls: [{ held, best, givenAway, luck }], end }]`, `end` being
+    /// `{ category, best, choiceGivenAway, luck }` once the turn is scored, else `null`.
+    pub fn review(&self, values: &Values) -> Result<JsValue, JsError> {
+        plain(&review(&self.game, values))
     }
 }
 

@@ -132,3 +132,34 @@ fn bots_play_a_game_through_move_by_move() {
     let mut people = WebGame::new(plain(r#"[{"name": "Ann", "bot": null}]"#)).expect("a person");
     assert!(people.play_bot(&values).is_err(), "a person's turn");
 }
+
+#[wasm_bindgen_test]
+fn the_review_goes_over_each_turn_the_one_in_play_last() {
+    let values = Values::new(&StateValues::zeros().to_bytes()).expect("values");
+    let mut game = WebGame::new(plain(r#"[{"name": "Ann", "bot": null}]"#)).expect("a player");
+    assert_eq!(
+        Array::from(&game.review(&values).expect("a review")).length(),
+        0
+    );
+    game.roll(plain(NONE_HELD)).expect("the first roll");
+    game.roll(plain("[true, false, false, false, false]"))
+        .expect("the second roll");
+    game.score("chance".to_owned()).expect("an open box");
+    game.roll(plain(NONE_HELD))
+        .expect("the next turn's first roll");
+    let turns = Array::from(&game.review(&values).expect("a review"));
+    assert_eq!(turns.length(), 2);
+    // The turn scored: its two rolls, and how it ended
+    let scored = turns.get(0);
+    assert_eq!(Array::from(&field(&scored, "rolls")).length(), 2);
+    let end = field(&scored, "end");
+    assert_eq!(
+        field(&end, "category").as_string().as_deref(),
+        Some("chance")
+    );
+    assert!(field(&field(&end, "luck"), "points").as_f64().is_some());
+    // The turn in play, as far as it went
+    let in_play = turns.get(1);
+    assert_eq!(Array::from(&field(&in_play, "rolls")).length(), 1);
+    assert!(field(&in_play, "end").is_null());
+}
