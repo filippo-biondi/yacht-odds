@@ -46,6 +46,13 @@ CARGO_TARGET_WASM32_UNKNOWN_UNKNOWN_RUNNER=wasm-bindgen-test-runner \
   cargo test --package yacht-web --target wasm32-unknown-unknown
 ```
 
+To time in WebAssembly what the app does on every move, solving the turn at hand:
+
+```bash
+CARGO_TARGET_WASM32_UNKNOWN_UNKNOWN_RUNNER=wasm-bindgen-test-runner \
+  cargo bench --package yacht-web --target wasm32-unknown-unknown
+```
+
 To time the solver, a turn and every state:
 
 ```bash
