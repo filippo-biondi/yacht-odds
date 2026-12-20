@@ -14,6 +14,7 @@ use crate::state::State;
 /// play made there instead, what the hold gave away against it, and the roll's luck.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "web", derive(tsify::Tsify))]
 pub struct RollReview {
     pub held: [bool; 5],
     pub best: Move,
@@ -26,6 +27,7 @@ pub struct RollReview {
 /// A turn gone over: whose it is, its rolls so far, and how it ended once it's scored.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "web", derive(tsify::Tsify))]
 pub struct TurnReview {
     pub player: usize,
     pub rolls: Vec<RollReview>,
@@ -37,6 +39,7 @@ pub struct TurnReview {
 /// away against it, and the turn's luck, from all its rolls.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "web", derive(tsify::Tsify))]
 pub struct TurnEnd {
     pub category: Category,
     /// A roll when stopping was too early.

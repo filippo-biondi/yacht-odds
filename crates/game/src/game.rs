@@ -10,6 +10,7 @@ use crate::{Category, Dice, Face, ScoreCard, TurnState};
 /// A bot, by how well it plays.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "web", derive(tsify::Tsify))]
 pub enum Bot {
     Easy,
     Medium,
@@ -20,6 +21,7 @@ pub enum Bot {
 /// the dice in a box.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "web", derive(tsify::Tsify))]
 pub enum Move {
     Roll { held: [bool; 5] },
     Score(Category),
@@ -28,6 +30,7 @@ pub enum Move {
 /// Someone at the table: a person, or a bot that plays for itself.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "web", derive(tsify::Tsify))]
 pub struct Player {
     pub name: String,
     pub bot: Option<Bot>,
@@ -86,6 +89,7 @@ impl std::error::Error for Refusal {}
 /// A step of the game, as it happened: enough to go over each turn again, roll by roll.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", rename_all_fields = "camelCase")]
+#[cfg_attr(feature = "web", derive(tsify::Tsify))]
 pub enum Step {
     /// A player rolled the dice not held, those held by their place on the table, and got these
     /// dice. Where the turn was before it comes from the steps before: the turn's start for its first
@@ -108,6 +112,7 @@ pub enum Step {
 /// player's choice until they roll, not the game's.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "web", derive(tsify::Tsify))]
 pub struct GameState {
     players: Vec<Player>,
     /// Whose turn it is, by their place at the table.

@@ -15,6 +15,7 @@ use crate::state::State;
 /// Where the turn is, as perfect play sees it.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "web", derive(tsify::Tsify))]
 pub struct Advice {
     /// The final score expected from here, playing perfectly.
     pub expected: f64,
@@ -25,6 +26,7 @@ pub struct Advice {
     /// the box to score them in.
     pub best: Move,
     /// Each box perfect play may end the turn in, with its chance.
+    #[cfg_attr(feature = "web", tsify(type = "Partial<Record<Category, Chance>>"))]
     pub aims: BTreeMap<Category, Chance>,
 }
 

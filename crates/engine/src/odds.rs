@@ -15,6 +15,7 @@ use crate::rolls::ROLLS;
 /// A chance, as so many ways out of all the ways the dice can fall.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "web", derive(tsify::Tsify))]
 pub struct Chance {
     pub ways: u64,
     pub out_of: u64,
@@ -126,6 +127,7 @@ fn chance(ways: f64, rolls: usize) -> Chance {
 /// holding what makes it likeliest. For an upper box, how many of its face that means.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "web", derive(tsify::Tsify))]
 pub struct BoxChance {
     pub category: Category,
     pub chance_holding: Chance,

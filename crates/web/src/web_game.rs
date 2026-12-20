@@ -1,9 +1,12 @@
-//! A game, as the app plays it: its moves, and what it's at as a plain object, to show and to save.
+//! A game, as the app plays it: its moves, and what it's at, to show and to save, typed as the
+//! game's and the engine's own types.
 
-use engine::advice::{advice, box_odds};
-use engine::review::review;
+use engine::advice::{Advice, advice, box_odds};
+use engine::odds::BoxChance;
+use engine::review::{TurnReview, review};
 use game::{Category, Face, Game, GameState, Player};
 use serde::Serialize;
+use tsify::{Ts, Tsify};
 use wasm_bindgen::prelude::*;
 
 use crate::Values;
@@ -25,27 +28,30 @@ impl std::ops::Deref for WebGame {
 
 #[wasm_bindgen(js_class = Game)]
 impl WebGame {
-    /// A new game of these players, the first to play first: `[{ name, bot }]`, `bot` being
-    /// `"easy"`, `"medium"`, `"optimal"`, or `null` for a person.
+    /// A new game of these players, the first to play first.
     #[wasm_bindgen(constructor)]
-    pub fn new(players: JsValue) -> Result<WebGame, JsError> {
-        let players: Vec<Player> = serde_wasm_bindgen::from_value(players)?;
+    pub fn new(players: Vec<Ts<Player>>) -> Result<WebGame, JsError> {
+        let mut each = Vec::new();
+        for player in players {
+            each.push(player.to_rust()?);
+        }
+        let players = each;
         Ok(WebGame {
             game: Game::new(players, random_face),
         })
     }
 
     /// A game picked up where it was, from what `state()` gave.
-    pub fn resume(state: JsValue) -> Result<WebGame, JsError> {
-        let state: GameState = serde_wasm_bindgen::from_value(state)?;
+    pub fn resume(state: Ts<GameState>) -> Result<WebGame, JsError> {
+        let state = state.to_rust()?;
         Ok(WebGame {
             game: Game::resume(state, random_face),
         })
     }
 
-    /// What the game is at, as a plain object, to show it and to save it.
-    pub fn state(&self) -> Result<JsValue, JsError> {
-        plain(self.game.state())
+    /// What the game is at, to show it and to save it.
+    pub fn state(&self) -> Result<Ts<GameState>, JsError> {
+        Ok(self.game.state().into_ts()?)
     }
 
     /// Whether every card is full.
@@ -54,16 +60,18 @@ impl WebGame {
         self.game.is_over()
     }
 
-    /// Rolls the dice not held, those held by their place on the table: `[true, false, ...]`, all
-    /// false before the first roll.
-    pub fn roll(&mut self, held: JsValue) -> Result<(), JsError> {
+    /// Rolls the dice not held, those held by their place on the table: all false before the first
+    /// roll.
+    pub fn roll(
+        &mut self,
+        #[wasm_bindgen(unchecked_param_type = "boolean[]")] held: JsValue,
+    ) -> Result<(), JsError> {
         Ok(self.game.roll(dice_held(held)?)?)
     }
 
-    /// Scores the dice in a box, by its name, such as `"fullHouse"`, and passes the turn on.
-    pub fn score(&mut self, category: String) -> Result<(), JsError> {
-        let category = Category::try_from(category)?;
-        Ok(self.game.score(category)?)
+    /// Scores the dice in a box and passes the turn on.
+    pub fn score(&mut self, category: Ts<Category>) -> Result<(), JsError> {
+        Ok(self.game.score(category.to_rust()?)?)
     }
 
     /// Plays the next move of the bot whose turn it is, by perfect play's values: holding dice and
@@ -73,36 +81,46 @@ impl WebGame {
         Ok(bot::play(&mut self.game, values, js_sys::Math::random)?)
     }
 
-    /// Each box the dice on the table may go in, with the points they score there: `{ box: points }`.
+    /// Each box the dice on the table may go in, with the points they score there.
+    #[wasm_bindgen(unchecked_return_type = "Partial<Record<Category, number>>")]
     pub fn choices(&self) -> Result<JsValue, JsError> {
-        plain(&self.game.choices())
+        let plain = serde_wasm_bindgen::Serializer::json_compatible();
+        Ok(self.game.choices().serialize(&plain)?)
     }
 
-    /// Perfect play's advice for the turn at hand, holding these dice by their place: `{ expected,
-    /// expectedHolding, best, aims }`, `best` being `{ roll: { held } }` or `{ score: box }`.
-    pub fn advice(&self, held: JsValue, values: &Values) -> Result<JsValue, JsError> {
-        plain(&advice(&self.game, dice_held(held)?, values)?)
+    /// Perfect play's advice for the turn at hand, holding these dice by their place.
+    pub fn advice(
+        &self,
+        #[wasm_bindgen(unchecked_param_type = "boolean[]")] held: JsValue,
+        values: &Values,
+    ) -> Result<Ts<Advice>, JsError> {
+        Ok(advice(&self.game, dice_held(held)?, values)?.into_ts()?)
     }
 
     /// Each open box's chance of being made this turn, holding these dice by their place, in the
-    /// card's order: `[{ category, chanceHolding, bestChance, atLeast }]`.
+    /// card's order.
     #[wasm_bindgen(js_name = boxOdds)]
-    pub fn box_odds(&self, held: JsValue) -> Result<JsValue, JsError> {
-        plain(&box_odds(&self.game, dice_held(held)?))
+    pub fn box_odds(
+        &self,
+        #[wasm_bindgen(unchecked_param_type = "boolean[]")] held: JsValue,
+    ) -> Result<Vec<Ts<BoxChance>>, JsError> {
+        each(&box_odds(&self.game, dice_held(held)?))
     }
 
     /// Each turn so far gone over, in order, the one in play last as far as it went, by perfect
-    /// play's values: `[{ player, rolls: [{ held, best, givenAway, luck }], end }]`, `end` being
-    /// `{ category, best, choiceGivenAway, luck }` once the turn is scored, else `null`.
-    pub fn review(&self, values: &Values) -> Result<JsValue, JsError> {
-        plain(&review(&self.game, values))
+    /// play's values.
+    pub fn review(&self, values: &Values) -> Result<Vec<Ts<TurnReview>>, JsError> {
+        each(&review(&self.game, values))
     }
 }
 
-/// Something of the game's or the engine's as a plain object, as JavaScript reads it.
-fn plain(value: &impl Serialize) -> Result<JsValue, JsError> {
-    let plain = serde_wasm_bindgen::Serializer::json_compatible();
-    Ok(value.serialize(&plain)?)
+/// Each of some values, as JavaScript reads them.
+fn each<T: Tsify + Serialize>(values: &[T]) -> Result<Vec<Ts<T>>, JsError> {
+    let mut each = Vec::new();
+    for value in values {
+        each.push(value.into_ts()?);
+    }
+    Ok(each)
 }
 
 /// The dice held, by their place on the table, from five booleans.

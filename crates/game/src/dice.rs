@@ -7,6 +7,11 @@ use crate::{Category, scoring};
 /// The face a die shows, numbered by its pips.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(into = "u8", try_from = "u8")]
+#[cfg_attr(
+    feature = "web",
+    derive(tsify::Tsify),
+    tsify(type = "1 | 2 | 3 | 4 | 5 | 6")
+)]
 pub enum Face {
     One = 1,
     Two = 2,
@@ -78,6 +83,11 @@ pub fn counts(faces: &[Face]) -> Counts {
 /// many of each it holds and its longest run, worked out once for every box to read.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(from = "[Face; 5]", into = "[Face; 5]")]
+#[cfg_attr(
+    feature = "web",
+    derive(tsify::Tsify),
+    tsify(type = "[Face, Face, Face, Face, Face]")
+)]
 pub struct Dice {
     faces: [Face; 5],
     /// How many dice show each face, in the faces' order.

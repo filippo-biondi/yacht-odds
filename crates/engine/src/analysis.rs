@@ -30,6 +30,7 @@ pub struct Endings {
 /// worse.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "web", derive(tsify::Tsify))]
 pub struct Luck {
     pub points: f64,
     pub as_good: Chance,

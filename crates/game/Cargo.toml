@@ -10,8 +10,14 @@ license.workspace = true
 [lib]
 name = "game"
 
+[features]
+# TypeScript definitions of the types the browser sees, for the web crate
+web = ["dep:tsify", "dep:wasm-bindgen"]
+
 [dependencies]
 serde.workspace = true
+tsify = { workspace = true, optional = true }
+wasm-bindgen = { workspace = true, optional = true }
 
 [dev-dependencies]
 serde_json.workspace = true

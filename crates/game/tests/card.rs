@@ -124,3 +124,15 @@ fn a_card_is_saved_and_loaded_with_its_upper_and_lower_boxes() {
     );
     assert!(serde_json::from_str::<Category>(r#""sevens""#).is_err());
 }
+
+#[cfg(feature = "web")]
+#[test]
+fn the_typescript_box_names_every_box_as_it_is_saved() {
+    use tsify::Tsify;
+    for category in Category::all() {
+        let name = serde_json::to_string(&category).expect("saved");
+        assert!(Category::DECL.contains(&name), "{name}");
+    }
+    // And no other: thirteen names, each in quotes
+    assert_eq!(Category::DECL.matches('"').count(), 2 * 13);
+}

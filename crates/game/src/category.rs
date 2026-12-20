@@ -6,6 +6,13 @@ use crate::dice::Face;
 /// patterns. Ordered as on the card, upper section first.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(into = "&'static str", try_from = "String")]
+#[cfg_attr(
+    feature = "web",
+    derive(tsify::Tsify),
+    tsify(
+        type = "\"ones\" | \"twos\" | \"threes\" | \"fours\" | \"fives\" | \"sixes\" | \"threeOfAKind\" | \"fourOfAKind\" | \"fullHouse\" | \"smallStraight\" | \"largeStraight\" | \"yacht\" | \"chance\""
+    )
+)]
 pub enum Category {
     Upper(Face),
     ThreeOfAKind,
