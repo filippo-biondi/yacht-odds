@@ -57,6 +57,27 @@
             nativeBuildInputs = [pkgs.wasm-bindgen-cli_0_2_130 pkgs.nodejs];
           };
         wasmArtifacts = craneLib.buildDepsOnly wasmArgs;
+
+        # The web crate as the WebAssembly package the app imports, with its JavaScript bindings
+        wasmPackage = craneLib.mkCargoDerivation (wasmArgs
+          // {
+            pname = "yacht-web";
+            cargoArtifacts = wasmArtifacts;
+            buildPhaseCargoCommand = "cargo build --release --locked --package yacht-web";
+            installPhaseCommand = "wasm-bindgen --target web --out-dir $out target/wasm32-unknown-unknown/release/yacht_web.wasm";
+            doInstallCargoArtifacts = false;
+          });
+
+        # The app, built and type-checked, the WebAssembly package in it; the values of perfect play
+        # are left out, to be solved apart
+        web = pkgs.buildNpmPackage {
+          pname = "yacht-odds-web";
+          inherit (commonArgs) version;
+          src = ./web;
+          npmDepsHash = "sha256-r6MRUZXkGou77CAsaLMZXX4Pc5F5Wyiodym7j4dVNcw=";
+          preBuild = "cp -r ${wasmPackage} src/wasm";
+          installPhase = "cp -r dist $out";
+        };
       in {
         checks = {
           test = craneLib.cargoTest (commonArgs // {inherit cargoArtifacts;});
@@ -67,7 +88,10 @@
             });
           fmt = craneLib.cargoFmt {inherit (commonArgs) src;};
           wasm-test = craneLib.cargoTest (wasmArgs // {cargoArtifacts = wasmArtifacts;});
+          inherit web;
         };
+
+        packages = {inherit web;};
 
         # cargo, rustc, clippy and rustfmt come with crane's shell
         devShells.default = craneLib.devShell {

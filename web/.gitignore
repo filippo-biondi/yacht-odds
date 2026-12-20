@@ -1,0 +1,5 @@
+node_modules/
+dist/
+# Built from the Rust crates: `npm run wasm` and `npm run values`
+src/wasm/
+public/values.bin

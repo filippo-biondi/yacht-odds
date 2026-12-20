@@ -13,6 +13,9 @@ The Rust crates, each on those before it:
 - `crates/web`: the three as the browser calls them, through WebAssembly, in a
   single module.
 
+`web` is the app, in Svelte and TypeScript, built with Vite: it plays the game in
+the browser on the web crate.
+
 ## Build and check
 
 With Nix, the dev shell has the Rust toolchain:
@@ -65,6 +68,31 @@ solve them and write them to `values.bin`:
 ```bash
 cargo run --release --bin solve -- values.bin
 ```
+
+## The app
+
+From `web`, in the dev shell, which also has Node and `wasm-bindgen`, or with the
+tools below:
+
+```bash
+npm ci          # the packages package-lock.json pins
+npm run wasm    # the web crate as WebAssembly, into src/wasm
+npm run values  # perfect play's values, into public/values.bin
+npm run dev
+```
+
+Without Nix, the app needs Node, Rust through [rustup](https://rustup.rs) (not a
+system package such as Homebrew's `rust`, which ignores `rust-toolchain.toml` and
+can't add the WebAssembly target), and the `wasm-bindgen` command of the same
+version as the crate:
+
+```bash
+cargo install wasm-bindgen-cli --version 0.2.130 --locked
+```
+
+`npm run build` type-checks the app and builds it into `dist`. With Nix,
+`nix build .#web` builds it the same way, without the values, which are solved
+apart; `nix flake check` builds it too.
 
 ## License
 
