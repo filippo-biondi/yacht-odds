@@ -4,16 +4,16 @@
 use engine::analysis::Analysis;
 use engine::solver::StateValues;
 use engine::state::State;
-use game::{Bot, Game, Move, Refusal, TurnState};
+use game::{Bot, Game, Held, Move, Refusal, TurnState};
 
-/// Plays the next move of the bot whose turn it is, by the values of perfect play: holding dice
-/// and rolling the others, or scoring them. A bot that isn't optimal draws on `random` for
-/// numbers from 0 to 1.
-pub fn play(
-    game: &mut Game,
+/// The next move of the bot whose turn it is, by the values of perfect play, for the app to show
+/// and then make: the dice it holds, before they roll. A bot that isn't optimal draws on
+/// `random` for numbers from 0 to 1.
+pub fn next_move(
+    game: &Game,
     values: &StateValues,
     random: impl FnMut() -> f64,
-) -> Result<(), Refusal> {
+) -> Result<Move, Refusal> {
     // A full card has nothing to analyse
     if game.is_over() {
         return Err(Refusal::Over);
@@ -21,19 +21,22 @@ pub fn play(
     let player = game.current();
     let bot = player.bot.ok_or(Refusal::NotABot)?;
     let analysis = Analysis::new(values, State::of(&player.card));
-    match next_move(bot, &analysis, &game.turn(), game.last_held(), random) {
-        Move::Roll { held } => game.roll(held),
-        Move::Score(category) => game.score(category),
-    }
+    Ok(choose(
+        bot,
+        &analysis,
+        &game.turn(),
+        game.last_held(),
+        random,
+    ))
 }
 
-/// A bot's next move from where the turn is, holding first the dice `held` for the last roll. A
-/// bot that isn't optimal draws on `random` for numbers from 0 to 1.
-fn next_move(
+/// A bot's move from where the turn is, holding first the dice `held` for the last roll. A bot
+/// that isn't optimal draws on `random` for numbers from 0 to 1.
+fn choose(
     bot: Bot,
     analysis: &Analysis,
     state: &TurnState,
-    held: [bool; 5],
+    held: Held,
     random: impl FnMut() -> f64,
 ) -> Move {
     match temperature(bot) {

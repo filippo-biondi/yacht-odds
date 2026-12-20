@@ -133,3 +133,13 @@ fn the_dice_score_in_each_box_they_may_go_in() {
     assert_eq!(choices[&Chance], 15);
     assert_eq!(choices[&FourOfAKind], 0);
 }
+
+#[test]
+fn the_highest_totals_win_together_on_a_tie() {
+    let players = vec![Player::new("Ann", None), Player::new("Bob", None)];
+    let mut game = Game::new(players, faces(7));
+    assert_eq!(game.winners(), [0, 1], "a tie at nothing");
+    game.roll(NONE_HELD).expect("Ann's first roll");
+    game.score(Chance).expect("an open box");
+    assert_eq!(game.winners(), [0]);
+}

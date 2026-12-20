@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
-use crate::{Category, Dice, Face, ScoreCard, TurnState};
+use crate::{Category, Dice, Face, Held, ScoreCard, TurnState};
 
 /// A bot, by how well it plays.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -31,7 +31,7 @@ pub enum Bot {
     tsify(hashmap_as_object, missing_as_null)
 )]
 pub enum Move {
-    Roll { held: [bool; 5] },
+    Roll { held: Held },
     Score(Category),
 }
 
@@ -46,8 +46,6 @@ pub enum Move {
 pub struct Player {
     pub name: String,
     pub bot: Option<Bot>,
-    /// Empty if not given, as for a new player.
-    #[serde(default)]
     pub card: ScoreCard,
 }
 
@@ -112,7 +110,7 @@ pub enum Step {
     /// roll, else the dice the roll before gave.
     Roll {
         player: usize,
-        held: [bool; 5],
+        held: Held,
         dice: Dice,
     },
     /// A player scored these dice in a box.
@@ -139,7 +137,7 @@ pub struct GameState {
     current: usize,
     turn: TurnState,
     /// The dice held for the turn's last roll, by their place: none before its first.
-    last_held: [bool; 5],
+    last_held: Held,
     /// Every step so far, the first first.
     log: Vec<Step>,
 }
@@ -193,7 +191,7 @@ impl<'a> Game<'a> {
     }
 
     /// The dice held for the turn's last roll, by their place: none before its first.
-    pub fn last_held(&self) -> [bool; 5] {
+    pub fn last_held(&self) -> Held {
         self.state.last_held
     }
 
@@ -210,8 +208,21 @@ impl<'a> Game<'a> {
             .all(|player| player.card.is_complete())
     }
 
+    /// The players with the highest total, by their place at the table: more than one on a tie.
+    pub fn winners(&self) -> Vec<usize> {
+        let total = |player: &Player| player.card.total();
+        let best = self.state.players.iter().map(total).max().unwrap_or(0);
+        let mut winners = Vec::new();
+        for (place, player) in self.state.players.iter().enumerate() {
+            if total(player) == best {
+                winners.push(place);
+            }
+        }
+        winners
+    }
+
     /// Rolls the dice not held, those held by their place on the table: none before the first roll.
-    pub fn roll(&mut self, held: [bool; 5]) -> Result<(), Refusal> {
+    pub fn roll(&mut self, held: Held) -> Result<(), Refusal> {
         if self.is_over() {
             return Err(Refusal::Over);
         }

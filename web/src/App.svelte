@@ -1,27 +1,23 @@
 <script lang="ts">
-  import { Game, load, type GameState } from './engine';
-
-  const none = [false, false, false, false, false];
-
-  let game: Game | undefined = $state();
-  let at: GameState | undefined = $state();
-  let error = $state('');
+  import { load, newPlayer, type Bot } from './engine';
+  import { Play } from './play.svelte';
+  import Setup from './Setup.svelte';
+  import Table from './Table.svelte';
 
   const values = load();
 
+  let play: Play | undefined = $state();
+
   function newGame() {
-    game = new Game([{ name: 'You', bot: null }]);
-    at = game.state();
+    play?.free();
+    play = undefined;
   }
 
-  function roll() {
-    try {
-      game?.roll(none);
-      at = game?.state();
-      error = '';
-    } catch (refused) {
-      error = String(refused);
-    }
+  async function start(entries: { name: string; bot: Bot | null }[]) {
+    const players = entries.map((entry) => newPlayer(entry.name, entry.bot));
+    play = new Play(players, await values);
+    // A bot may play first
+    play.playBots();
   }
 </script>
 
@@ -29,22 +25,52 @@
   <h1>Yacht Odds</h1>
   {#await values}
     <p>Loading perfect play…</p>
-  {:then values}
-    <p>Perfect play scores {values.expectedGame().toFixed(1)} on average.</p>
-    {#if at}
-      {#if at.turn === 'start'}
-        <p>Roll to start your turn.</p>
-      {:else}
-        <p>
-          Dice: {at.turn.rolled.dice.join(' ')}, {at.turn.rolled.rollsLeft} rolls left.
-        </p>
-      {/if}
-      <button onclick={roll}>Roll</button>
+  {:then}
+    {#if play}
+      <Table {play} onnew={newGame} />
     {:else}
-      <button onclick={newGame}>New game</button>
+      <Setup onstart={start} />
     {/if}
-    {#if error}<p role="alert">{error}</p>{/if}
   {:catch failure}
     <p role="alert">The engine didn't load: {failure.message}</p>
   {/await}
 </main>
+
+<style>
+  :global(:root) {
+    --line: #ddd;
+    --held: #fff3c4;
+    --offer: #1a6fd1;
+    font-family: system-ui, sans-serif;
+    color-scheme: light dark;
+  }
+  @media (prefers-color-scheme: dark) {
+    :global(:root) {
+      --line: #444;
+      --held: #5a4a00;
+      --offer: #7ab4ff;
+    }
+  }
+  :global(body) {
+    margin: 0;
+  }
+  /* Big enough to tap */
+  :global(button),
+  :global(input),
+  :global(select) {
+    font: inherit;
+    padding: 0.4rem 0.6rem;
+  }
+  :global(button.primary) {
+    padding: 0.6rem 1.6rem;
+  }
+  main {
+    max-width: 32rem;
+    margin: 0 auto;
+    padding: 1rem;
+  }
+  h1 {
+    text-align: center;
+    margin-top: 0;
+  }
+</style>

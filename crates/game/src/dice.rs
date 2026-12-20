@@ -79,6 +79,10 @@ pub fn counts(faces: &[Face]) -> Counts {
     counts
 }
 
+/// Which of the five dice are held, by their place on the table.
+#[cfg_attr(feature = "web", tsify::declare)]
+pub type Held = [bool; 5];
+
 /// The five dice, in the order they lie on the table: an array of faces, which also knows how
 /// many of each it holds and its longest run, worked out once for every box to read.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -169,7 +173,7 @@ impl Dice {
 
     /// Which of the dice to hold to keep these faces: of the dice alike, those already held first,
     /// then from the left.
-    pub fn holding(&self, faces: &[Face], held: [bool; 5]) -> [bool; 5] {
+    pub fn holding(&self, faces: &[Face], held: Held) -> Held {
         let mut wanted = counts(faces);
         let mut holding = [false; 5];
         let already = (0..5).filter(|&i| held[i]);

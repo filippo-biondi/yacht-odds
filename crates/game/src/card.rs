@@ -19,6 +19,23 @@ pub struct ScoreCard {
     yacht_bonuses: u16,
 }
 
+/// A card's sums: of the upper boxes, the upper bonus, of the lower boxes, the Yacht bonuses, and
+/// the total of them all.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(
+    feature = "web",
+    derive(tsify::Tsify),
+    tsify(hashmap_as_object, missing_as_null)
+)]
+pub struct Totals {
+    pub upper: u16,
+    pub upper_bonus: u16,
+    pub lower: u16,
+    pub yacht_bonus: u16,
+    pub total: u16,
+}
+
 impl ScoreCard {
     pub fn get(&self, category: Category) -> Option<u16> {
         self.scores.get(&category).copied()
@@ -54,6 +71,17 @@ impl ScoreCard {
 
     pub fn total(&self) -> u16 {
         self.upper_sum() + self.upper_bonus() + self.lower_sum() + self.yacht_bonuses * YACHT_BONUS
+    }
+
+    /// The card's sums, as it shows them under its boxes.
+    pub fn totals(&self) -> Totals {
+        Totals {
+            upper: self.upper_sum(),
+            upper_bonus: self.upper_bonus(),
+            lower: self.lower_sum(),
+            yacht_bonus: self.yacht_bonuses * YACHT_BONUS,
+            total: self.total(),
+        }
     }
 
     /// The boxes the dice may go in, and their points.

@@ -1,7 +1,7 @@
 //! A game gone over, turn by turn: how lucky each roll was, and how many points of final score
 //! expected each decision gave away against perfect play.
 
-use game::{Category, Game, Move, ScoreCard, Step, TurnState};
+use game::{Category, Game, Held, Move, ScoreCard, Step, TurnState};
 use serde::Serialize;
 
 use crate::analysis::{Analysis, Luck};
@@ -20,7 +20,7 @@ use crate::state::State;
     tsify(hashmap_as_object, missing_as_null)
 )]
 pub struct RollReview {
-    pub held: [bool; 5],
+    pub held: Held,
     pub best: Move,
     /// The points of final score expected that rolling, holding these dice, gave away: none for
     /// the best move.

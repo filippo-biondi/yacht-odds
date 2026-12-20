@@ -8,7 +8,7 @@ use js_sys::{Array, JSON, Object, Reflect};
 use tsify::{Ts, Tsify};
 use wasm_bindgen::JsValue;
 use wasm_bindgen_test::wasm_bindgen_test;
-use yacht_web::{Values, WebGame};
+use yacht_web::{Values, WebGame, new_player};
 
 #[wasm_bindgen_test]
 fn loads_perfect_plays_values_and_nothing_else() {
@@ -28,10 +28,17 @@ fn ts<T: Tsify>(json: &str) -> Ts<T> {
     Ts::new_unchecked(plain(json))
 }
 
-/// The players of a new game, from a JSON array.
+/// The players of a new game, each made by `newPlayer` from a name and a bot, as the app makes
+/// them: from a JSON array.
 fn players(json: &str) -> Vec<Ts<Player>> {
-    let players = Array::from(&plain(json));
-    players.iter().map(Ts::new_unchecked).collect()
+    let mut players = Vec::new();
+    for seat in Array::from(&plain(json)).iter() {
+        let name = field(&seat, "name").as_string().expect("a name");
+        let bot = field(&seat, "bot");
+        let bot = (!bot.is_null()).then(|| Ts::new_unchecked(bot));
+        players.push(new_player(&name, bot).expect("a player"));
+    }
+    players
 }
 
 /// No die held, by their place, as before the first roll.
@@ -51,6 +58,13 @@ fn a_game_is_played_saved_and_picked_up_again() {
     let first_held = plain("[true, false, false, false, false]");
     game.roll(first_held).expect("the second roll");
     game.score(ts(r#""chance""#)).expect("an open box");
+    // Each player's sums, Ann's with her Chance
+    let totals = game.totals().expect("the sums");
+    assert_eq!(totals.len(), 2);
+    let total = field(&totals[0].js_value(), "total")
+        .as_f64()
+        .expect("a number");
+    assert!(total >= 5.0, "{total}");
     let saved = game.state().expect("what the game is at");
     let text = json(&saved.js_value());
     assert!(text.contains(r#""current":1"#), "{text}");
@@ -66,8 +80,10 @@ fn what_the_rules_refuse_is_an_error() {
     assert!(game.score(ts(r#""chance""#)).is_err(), "not rolled");
     game.roll(plain(NONE_HELD)).expect("the first roll");
     assert!(game.score(ts(r#""sevens""#)).is_err(), "no such box");
-    let genius = players(r#"[{"name": "Ann", "bot": "genius"}]"#);
-    assert!(WebGame::new(genius).is_err(), "no such bot");
+    assert!(
+        new_player("Ann", Some(ts(r#""genius""#))).is_err(),
+        "no such bot"
+    );
 }
 
 /// A field of a plain object.
@@ -136,17 +152,26 @@ fn bots_play_a_game_through_move_by_move() {
     // 26 turns, each of 1 to 3 rolls and a score
     let mut moves = 0;
     while !game.is_over() && moves < 26 * 4 {
-        game.play_bot(&values).expect("a bot's move");
+        // Made as the app makes it: rolling the dice it holds, or scoring them in its box
+        let next = game.bot_move(&values).expect("a bot's move").js_value();
+        let roll = field(&next, "roll");
+        if roll.is_undefined() {
+            let category = Ts::new_unchecked(field(&next, "score"));
+            game.score(category).expect("an open box");
+        } else {
+            game.roll(field(&roll, "held")).expect("a roll left");
+        }
         moves += 1;
     }
     assert!(game.is_over(), "{moves} moves");
-    assert!(game.play_bot(&values).is_err(), "the game is over");
+    assert!(game.bot_move(&values).is_err(), "the game is over");
+    assert!(!game.winners().is_empty(), "a winner");
     assert!(
         game.advice(plain(NONE_HELD), &values).is_err(),
         "the game is over"
     );
-    let mut people = WebGame::new(players(r#"[{"name": "Ann", "bot": null}]"#)).expect("a person");
-    assert!(people.play_bot(&values).is_err(), "a person's turn");
+    let people = WebGame::new(players(r#"[{"name": "Ann", "bot": null}]"#)).expect("a person");
+    assert!(people.bot_move(&values).is_err(), "a person's turn");
 }
 
 #[wasm_bindgen_test]

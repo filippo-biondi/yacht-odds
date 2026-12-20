@@ -4,7 +4,7 @@
 use engine::advice::{Advice, advice, box_odds};
 use engine::odds::BoxChance;
 use engine::review::{TurnReview, review};
-use game::{Category, Face, Game, GameState, Player};
+use game::{Bot, Category, Face, Game, GameState, Held, Move, Player, Totals};
 use serde::Serialize;
 use tsify::{Ts, Tsify};
 use wasm_bindgen::prelude::*;
@@ -64,7 +64,7 @@ impl WebGame {
     /// roll.
     pub fn roll(
         &mut self,
-        #[wasm_bindgen(unchecked_param_type = "boolean[]")] held: JsValue,
+        #[wasm_bindgen(unchecked_param_type = "Held")] held: JsValue,
     ) -> Result<(), JsError> {
         Ok(self.game.roll(dice_held(held)?)?)
     }
@@ -74,11 +74,27 @@ impl WebGame {
         Ok(self.game.score(category.to_rust()?)?)
     }
 
-    /// Plays the next move of the bot whose turn it is, by perfect play's values: holding dice and
-    /// rolling the others, or scoring them. An error on a person's turn.
-    #[wasm_bindgen(js_name = playBot)]
-    pub fn play_bot(&mut self, values: &Values) -> Result<(), JsError> {
-        Ok(bot::play(&mut self.game, values, js_sys::Math::random)?)
+    /// The next move of the bot whose turn it is, by perfect play's values, for the app to show
+    /// and then make with `roll` or `score`: an error on a person's turn.
+    #[wasm_bindgen(js_name = botMove)]
+    pub fn bot_move(&self, values: &Values) -> Result<Ts<Move>, JsError> {
+        let next = bot::next_move(&self.game, values, js_sys::Math::random)?;
+        Ok(next.into_ts()?)
+    }
+
+    /// The players with the highest total, by their place at the table: more than one on a tie.
+    pub fn winners(&self) -> Vec<usize> {
+        self.game.winners()
+    }
+
+    /// Each player's card's sums, in their order at the table.
+    pub fn totals(&self) -> Result<Vec<Ts<Totals>>, JsError> {
+        let totals: Vec<Totals> = self
+            .players()
+            .iter()
+            .map(|player| player.card.totals())
+            .collect();
+        each(&totals)
     }
 
     /// Each box the dice on the table may go in, with the points they score there.
@@ -91,7 +107,7 @@ impl WebGame {
     /// Perfect play's advice for the turn at hand, holding these dice by their place.
     pub fn advice(
         &self,
-        #[wasm_bindgen(unchecked_param_type = "boolean[]")] held: JsValue,
+        #[wasm_bindgen(unchecked_param_type = "Held")] held: JsValue,
         values: &Values,
     ) -> Result<Ts<Advice>, JsError> {
         Ok(advice(&self.game, dice_held(held)?, values)?.into_ts()?)
@@ -102,7 +118,7 @@ impl WebGame {
     #[wasm_bindgen(js_name = boxOdds)]
     pub fn box_odds(
         &self,
-        #[wasm_bindgen(unchecked_param_type = "boolean[]")] held: JsValue,
+        #[wasm_bindgen(unchecked_param_type = "Held")] held: JsValue,
     ) -> Result<Vec<Ts<BoxChance>>, JsError> {
         each(&box_odds(&self.game, dice_held(held)?))
     }
@@ -112,6 +128,16 @@ impl WebGame {
     pub fn review(&self, values: &Values) -> Result<Vec<Ts<TurnReview>>, JsError> {
         each(&review(&self.game, values))
     }
+}
+
+/// A player for a new game, with an empty card: a person, or a bot by how well it plays.
+#[wasm_bindgen(js_name = newPlayer)]
+pub fn new_player(name: &str, bot: Option<Ts<Bot>>) -> Result<Ts<Player>, JsError> {
+    let bot = match bot {
+        Some(bot) => Some(bot.to_rust()?),
+        None => None,
+    };
+    Ok(Player::new(name, bot).into_ts()?)
 }
 
 /// Each of some values, as JavaScript reads them.
@@ -124,7 +150,7 @@ fn each<T: Tsify + Serialize>(values: &[T]) -> Result<Vec<Ts<T>>, JsError> {
 }
 
 /// The dice held, by their place on the table, from five booleans.
-fn dice_held(held: JsValue) -> Result<[bool; 5], JsError> {
+fn dice_held(held: JsValue) -> Result<Held, JsError> {
     Ok(serde_wasm_bindgen::from_value(held)?)
 }
 

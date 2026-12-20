@@ -3,7 +3,7 @@
 
 use std::collections::BTreeMap;
 
-use game::{Category, Dice, Move, Rules, TurnState};
+use game::{Category, Dice, Held, Move, Rules, TurnState};
 use serde::Serialize;
 
 use crate::numbered::{ByHand, HandIndex, HoldIndex};
@@ -108,7 +108,7 @@ impl<'a> Analysis<'a> {
 
     /// The move perfect play makes from where the turn is, its dice held by their place: of the
     /// dice alike, those `held` now first.
-    pub fn best_move(&self, state: &TurnState, held: [bool; 5]) -> Move {
+    pub fn best_move(&self, state: &TurnState, held: Held) -> Move {
         match state {
             TurnState::Start => Move::Roll { held: [false; 5] },
             TurnState::Rolled { dice, .. } => match self.best_hold(state) {
@@ -123,7 +123,7 @@ impl<'a> Analysis<'a> {
     /// Every move from where the turn is, with the final score expected after it: each choice,
     /// and each hold while a roll is left, its dice held by their place, those `held` now first.
     /// Before the first roll, only rolling them all.
-    pub fn moves(&self, state: &TurnState, held: [bool; 5]) -> Vec<(Move, f64)> {
+    pub fn moves(&self, state: &TurnState, held: Held) -> Vec<(Move, f64)> {
         let TurnState::Rolled { dice, rolls_left } = state else {
             return vec![(Move::Roll { held: [false; 5] }, self.expected(state))];
         };

@@ -3,7 +3,7 @@
 
 use std::collections::BTreeMap;
 
-use game::{Category, Game, Move, Refusal, Rules, TurnState};
+use game::{Category, Game, Held, Move, Refusal, Rules, TurnState};
 use serde::Serialize;
 
 use crate::HoldIndex;
@@ -35,7 +35,7 @@ pub struct Advice {
 }
 
 /// Perfect play's advice for the turn at hand, holding these dice by their place, by its values.
-pub fn advice(game: &Game, held: [bool; 5], values: &StateValues) -> Result<Advice, Refusal> {
+pub fn advice(game: &Game, held: Held, values: &StateValues) -> Result<Advice, Refusal> {
     // A full card has nothing to analyse
     if game.is_over() {
         return Err(Refusal::Over);
@@ -56,7 +56,7 @@ pub fn advice(game: &Game, held: [bool; 5], values: &StateValues) -> Result<Advi
 
 /// Each open box's chance of being made this turn, holding these dice by their place, in the
 /// card's order. With all five dice held, rolling none, whether the dice make each box as they are.
-pub fn box_odds(game: &Game, held: [bool; 5]) -> Vec<BoxChance> {
+pub fn box_odds(game: &Game, held: Held) -> Vec<BoxChance> {
     let card = &game.current().card;
     let odds = BoxOdds::new(card);
     let state = game.turn();

@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 
 use game::Category::{self, *};
 use game::Face::*;
-use game::{Dice, Refusal, Rules, ScoreCard};
+use game::{Dice, Refusal, Rules, ScoreCard, Totals};
 
 /// A card with these points in these boxes, the others open, loaded as a card saved is.
 fn card(filled: &[(Category, u16)]) -> ScoreCard {
@@ -86,6 +86,14 @@ fn totals_the_bonuses() {
     assert_eq!(card.upper_bonus(), 35);
     assert_eq!(card.lower_sum(), 50);
     assert_eq!(card.total(), 75 + 35 + 50 + 100);
+    let totals = Totals {
+        upper: 75,
+        upper_bonus: 35,
+        lower: 50,
+        yacht_bonus: 100,
+        total: 260,
+    };
+    assert_eq!(card.totals(), totals);
 }
 
 #[test]

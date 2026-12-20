@@ -6,7 +6,7 @@ use std::ops::RangeInclusive;
 use std::sync::LazyLock;
 
 use game::dice::{Counts, counts};
-use game::{Dice, Face, TurnState};
+use game::{Dice, Face, Held, TurnState};
 
 use crate::numbered::{ByHand, ByHold, HandIndex, HoldIndex};
 
@@ -131,7 +131,7 @@ impl HoldIndex {
     }
 
     /// The dice held among these, by their place on the table: none if all five are.
-    pub fn of_dice(dice: &Dice, held: [bool; 5]) -> Option<HoldIndex> {
+    pub fn of_dice(dice: &Dice, held: Held) -> Option<HoldIndex> {
         let faces: Vec<Face> = (0..5)
             .filter(|&die| held[die])
             .map(|die| dice[die])
@@ -141,7 +141,7 @@ impl HoldIndex {
 
     /// The dice held where a turn is, by their place on the table: nothing before the first roll,
     /// and none when all five are.
-    pub fn of_turn(state: &TurnState, held: [bool; 5]) -> Option<HoldIndex> {
+    pub fn of_turn(state: &TurnState, held: Held) -> Option<HoldIndex> {
         match state {
             TurnState::Start => Some(HoldIndex::NOTHING),
             TurnState::Rolled { dice, .. } => HoldIndex::of_dice(dice, held),

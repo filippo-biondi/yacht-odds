@@ -9,9 +9,9 @@ pub mod rules;
 pub mod scoring;
 pub mod turn_state;
 
-pub use card::ScoreCard;
+pub use card::{ScoreCard, Totals};
 pub use category::Category;
-pub use dice::{Dice, Face};
+pub use dice::{Dice, Face, Held};
 pub use game::{Bot, Game, GameState, Move, Player, Refusal, Step};
 pub use rules::Rules;
 pub use turn_state::TurnState;
