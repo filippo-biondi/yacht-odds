@@ -21,6 +21,9 @@ fn plain(json: &str) -> JsValue {
     JSON::parse(json).expect("JSON")
 }
 
+/// No die held, by their place, as before the first roll.
+const NONE_HELD: &str = "[false, false, false, false, false]";
+
 /// A plain object as JSON, to compare.
 fn json(plain: &JsValue) -> String {
     let json = JSON::stringify(plain).expect("plain");
@@ -31,9 +34,9 @@ fn json(plain: &JsValue) -> String {
 fn a_game_is_played_saved_and_picked_up_again() {
     let players = plain(r#"[{"name": "Ann", "bot": null}, {"name": "Bob", "bot": "easy"}]"#);
     let mut game = WebGame::new(players).expect("two players");
-    game.roll().expect("the first roll");
-    game.toggle(0).expect("a roll is left");
-    game.roll().expect("the second roll");
+    game.roll(plain(NONE_HELD)).expect("the first roll");
+    let first_held = plain("[true, false, false, false, false]");
+    game.roll(first_held).expect("the second roll");
     game.score("chance".to_owned()).expect("an open box");
     let saved = game.state().expect("what the game is at");
     let text = json(&saved);
@@ -47,7 +50,7 @@ fn a_game_is_played_saved_and_picked_up_again() {
 fn what_the_rules_refuse_is_an_error() {
     let mut game = WebGame::new(plain(r#"[{"name": "Ann", "bot": null}]"#)).expect("a player");
     assert!(game.score("chance".to_owned()).is_err(), "not rolled");
-    game.roll().expect("the first roll");
+    game.roll(plain(NONE_HELD)).expect("the first roll");
     assert!(game.score("sevens".to_owned()).is_err(), "no such box");
     let genius = plain(r#"[{"name": "Ann", "bot": "genius"}]"#);
     assert!(WebGame::new(genius).is_err(), "no such bot");
@@ -62,35 +65,32 @@ fn field(plain: &JsValue, name: &str) -> JsValue {
 fn the_advice_is_where_the_turn_is() {
     let values = Values::new(&StateValues::zeros().to_bytes()).expect("values");
     let mut game = WebGame::new(plain(r#"[{"name": "Ann", "bot": null}]"#)).expect("a player");
-    let before = game.advice(&values).expect("advice");
+    // Before the first roll, the best move is to roll them all
+    let before = game.advice(plain(NONE_HELD), &values).expect("advice");
     assert_eq!(
-        Object::keys(&Object::from(field(&before, "choices"))).length(),
-        0
+        json(&field(&before, "best")),
+        r#"{"roll":{"held":[false,false,false,false,false]}}"#
     );
-    assert_eq!(field(&before, "shouldStop").as_bool(), Some(false));
-    game.roll().expect("the first roll");
-    let advice = game.advice(&values).expect("advice");
-    let expected = field(&advice, "expected").as_f64().expect("a number");
-    let choices = Object::from(field(&advice, "choices"));
-    assert_eq!(Object::keys(&choices).length(), 13, "every box is open");
-    for choice in Object::values(&choices).iter() {
-        let after = choice.as_f64().expect("a number");
-        assert!(after <= expected + 1e-9, "{after} {expected}");
+    game.roll(plain(NONE_HELD)).expect("the first roll");
+    let advice = game.advice(plain(NONE_HELD), &values).expect("advice");
+    assert!(field(&advice, "expected").as_f64().is_some(), "a number");
+    // Which of the five dice to hold, or the box to score them in
+    let best = field(&advice, "best");
+    let roll = field(&best, "roll");
+    if roll.is_undefined() {
+        assert!(field(&best, "score").as_string().is_some(), "a box");
+    } else {
+        assert_eq!(Array::from(&field(&roll, "held")).length(), 5);
     }
     // What the dice score in each box
     let scores = Object::from(game.choices().expect("choices"));
     assert_eq!(Object::keys(&scores).length(), 13);
-    // Which of the five dice to hold, unless scoring now is best
-    let best_hold = field(&advice, "bestHold");
-    if field(&advice, "shouldStop").as_bool() == Some(false) {
-        assert_eq!(Array::from(&best_hold).length(), 5);
-    }
 }
 
 #[wasm_bindgen_test]
 fn each_open_box_has_its_odds() {
     let mut game = WebGame::new(plain(r#"[{"name": "Ann", "bot": null}]"#)).expect("a player");
-    let odds = Array::from(&game.box_odds().expect("odds"));
+    let odds = Array::from(&game.box_odds(plain(NONE_HELD)).expect("odds"));
     assert_eq!(odds.length(), 13, "every box is open");
     // Chance is made whatever the dice
     let chance = odds.get(12);
@@ -104,11 +104,9 @@ fn each_open_box_has_its_odds() {
         field(&holding, "outOf").as_f64()
     );
     // Holding all five, the odds are of the dice as they are: each made or not
-    game.roll().expect("the first roll");
-    for die in 0..5 {
-        game.toggle(die).expect("a roll is left");
-    }
-    for chance in Array::from(&game.box_odds().expect("odds")).iter() {
+    game.roll(plain(NONE_HELD)).expect("the first roll");
+    let all_held = plain("[true, true, true, true, true]");
+    for chance in Array::from(&game.box_odds(all_held).expect("odds")).iter() {
         let holding = field(&chance, "chanceHolding");
         assert_eq!(field(&holding, "outOf").as_f64(), Some(1.0));
     }
@@ -127,7 +125,10 @@ fn bots_play_a_game_through_move_by_move() {
     }
     assert!(game.is_over(), "{moves} moves");
     assert!(game.play_bot(&values).is_err(), "the game is over");
-    assert!(game.advice(&values).is_err(), "the game is over");
+    assert!(
+        game.advice(plain(NONE_HELD), &values).is_err(),
+        "the game is over"
+    );
     let mut people = WebGame::new(plain(r#"[{"name": "Ann", "bot": null}]"#)).expect("a person");
     assert!(people.play_bot(&values).is_err(), "a person's turn");
 }

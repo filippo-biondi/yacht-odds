@@ -5,9 +5,10 @@ use std::collections::HashMap;
 use std::ops::RangeInclusive;
 use std::sync::LazyLock;
 
-use crate::dice::{Counts, counts};
+use game::dice::{Counts, counts};
+use game::{Dice, Face, TurnState};
+
 use crate::numbered::{ByHand, ByHold, HandIndex, HoldIndex};
-use crate::{Dice, Face};
 
 /// A hand that rolling the dice not held can give: in `ways` of the 6^5 ways all five dice can fall,
 /// the dice held falling in their 6 ways each too, so that a roll counts out of the same 6^5 ways
@@ -138,6 +139,15 @@ impl HoldIndex {
         HoldIndex::new(&faces)
     }
 
+    /// The dice held where a turn is, by their place on the table: nothing before the first roll,
+    /// and none when all five are.
+    pub fn of_turn(state: &TurnState, held: [bool; 5]) -> Option<HoldIndex> {
+        match state {
+            TurnState::Start => Some(HoldIndex::NOTHING),
+            TurnState::Rolled { dice, .. } => HoldIndex::of_dice(dice, held),
+        }
+    }
+
     /// The faces held, sorted.
     pub fn faces(self) -> &'static [Face] {
         &ROLLS.holds[self]
@@ -214,7 +224,7 @@ fn orders(faces: &[Face]) -> u32 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::Face::*;
+    use game::Face::*;
 
     #[test]
     fn counts_hands_and_holds() {

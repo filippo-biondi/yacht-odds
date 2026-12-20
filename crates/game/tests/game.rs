@@ -1,14 +1,9 @@
-use std::sync::LazyLock;
+use game::Category::*;
+use game::Face::*;
+use game::{Bot, Dice, Face, Game, GameState, Player, Refusal, Step, TurnState};
 
-use engine::Category::*;
-use engine::Face::*;
-use engine::bot::Bot;
-use engine::game::{Game, GameState, Player, Refusal, Step};
-use engine::solver::StateValues;
-use engine::{Choice, Dice, Face, HoldIndex, TurnState};
-
-/// Solved once for all the tests here: a few seconds.
-static VALUES: LazyLock<StateValues> = LazyLock::new(StateValues::solve);
+/// No die held, by their place, as before the first roll.
+const NONE_HELD: [bool; 5] = [false; 5];
 
 /// Numbers from 0 to 1, the same ones each run for a seed.
 fn random(seed: u64) -> impl FnMut() -> f64 {
@@ -32,17 +27,17 @@ fn faces(seed: u64) -> impl FnMut() -> Face {
 fn a_turn_rolls_three_times_at_most_then_scores_once() {
     let mut game = Game::new(vec![Player::new("Ann", None)], faces(1));
     assert_eq!(game.score(Chance), Err(Refusal::NotRolled));
-    assert_eq!(game.toggle(0), Err(Refusal::NotRolled));
+    // Before the first roll there's nothing to hold
+    let first_held = [true, false, false, false, false];
+    assert_eq!(game.roll(first_held), Err(Refusal::NotRolled));
     for _ in 0..3 {
-        assert_eq!(game.roll(), Ok(()));
+        assert_eq!(game.roll(NONE_HELD), Ok(()));
     }
-    assert_eq!(game.roll(), Err(Refusal::NoRollLeft));
-    // Holding is allowed, though it changes nothing
-    assert_eq!(game.toggle(0), Ok(()));
+    assert_eq!(game.roll(NONE_HELD), Err(Refusal::NoRollLeft));
     assert_eq!(game.score(Chance), Ok(()));
     assert_eq!(game.turn(), TurnState::Start);
     // The next turn, Chance is filled
-    game.roll().expect("a new turn");
+    game.roll(NONE_HELD).expect("a new turn");
     assert_eq!(game.score(Chance), Err(Refusal::NotAllowed(Chance)));
 }
 
@@ -51,10 +46,9 @@ fn the_held_dice_stay_as_the_others_roll() {
     let mut chosen = [One, Two, Three, Four, Five, Six, Six, Six].into_iter();
     let faces = move || chosen.next().expect("a face chosen");
     let mut game = Game::new(vec![Player::new("Ann", None)], faces);
-    game.roll().expect("the first roll");
-    game.toggle(0).expect("a roll is left");
-    game.toggle(2).expect("a roll is left");
-    game.roll().expect("the second roll");
+    game.roll(NONE_HELD).expect("the first roll");
+    game.roll([true, false, true, false, false])
+        .expect("the second roll");
     let dice = Dice::new([One, Six, Three, Six, Six]);
     assert_eq!(
         game.turn(),
@@ -64,32 +58,11 @@ fn the_held_dice_stay_as_the_others_roll() {
         }
     );
     // Holding all five, none would roll
-    for die in [1, 3, 4] {
-        game.toggle(die).expect("a roll is left");
-    }
-    assert_eq!(game.roll(), Err(Refusal::AllHeld));
-}
-
-#[test]
-fn two_bots_fill_their_cards_in_turn() {
-    let bot = Some(Bot::Optimal);
-    let players = vec![Player::new("Ann", bot), Player::new("Bob", bot)];
-    let mut game = Game::new(players, faces(3));
-    let mut random = random(4);
-    // 26 turns, each of 1 to 3 rolls and a score
-    let mut moves = 0;
-    while !game.is_over() && moves < 26 * 4 {
-        game.play_bot(&VALUES, &mut random).expect("a bot's move");
-        moves += 1;
-    }
-    assert!(
-        game.players()
-            .iter()
-            .all(|player| player.card.is_complete())
-    );
-    assert_eq!(game.play_bot(&VALUES, &mut random), Err(Refusal::Over));
-    let mut people = Game::new(vec![Player::new("Ann", None)], faces(5));
-    assert_eq!(people.play_bot(&VALUES, &mut random), Err(Refusal::NotABot));
+    assert_eq!(game.roll([true; 5]), Err(Refusal::AllHeld));
+    // The game keeps the dice held for the last roll, until the turn is scored
+    assert_eq!(game.last_held(), [true, false, true, false, false]);
+    game.score(Chance).expect("an open box");
+    assert_eq!(game.last_held(), NONE_HELD);
 }
 
 #[test]
@@ -100,10 +73,9 @@ fn the_log_keeps_each_roll_and_score_in_order() {
     // A move refused leaves no step
     assert_eq!(game.score(Chance), Err(Refusal::NotRolled));
     assert!(game.log().is_empty());
-    game.roll().expect("the first roll");
-    game.toggle(0).expect("a roll is left");
-    game.toggle(2).expect("a roll is left");
-    game.roll().expect("the second roll");
+    game.roll(NONE_HELD).expect("the first roll");
+    game.roll([true, false, true, false, false])
+        .expect("the second roll");
     game.score(Chance).expect("an open box");
     let first = Dice::new([One, Two, Three, Four, Five]);
     let second = Dice::new([One, Six, Three, Six, Six]);
@@ -121,11 +93,7 @@ fn the_log_keeps_each_roll_and_score_in_order() {
         Step::Score {
             player: 0,
             dice: second,
-            choice: Choice {
-                category: Chance,
-                points: 22,
-                yacht_bonus: false,
-            },
+            category: Chance,
         },
     ];
     assert_eq!(game.log(), steps);
@@ -138,29 +106,30 @@ fn a_game_saved_picks_up_where_it_was() {
         Player::new("Bob", Some(Bot::Easy)),
     ];
     let mut game = Game::new(players, faces(5));
-    game.roll().expect("the first roll");
-    game.toggle(1).expect("a roll is left");
-    game.roll().expect("the second roll");
+    game.roll(NONE_HELD).expect("the first roll");
+    game.roll([false, true, false, false, false])
+        .expect("the second roll");
     game.score(Chance).expect("an open box");
-    game.roll().expect("Bob's first roll");
-    game.toggle(0).expect("a roll is left");
+    game.roll(NONE_HELD).expect("Bob's first roll");
     let saved = serde_json::to_string(game.state()).expect("saved");
     let state: GameState = serde_json::from_str(&saved).expect("loaded");
     let mut resumed = Game::resume(state, faces(6));
     assert_eq!(resumed.state(), game.state());
-    resumed.roll().expect("Bob's second roll");
+    resumed
+        .roll([true, false, false, false, false])
+        .expect("Bob's second roll");
 }
 
 #[test]
-fn a_hold_of_five_or_more_is_not_loaded() {
-    for held in [5, 6] {
-        let faces = serde_json::to_string(&vec![Six; held]).expect("saved");
-        let error = serde_json::from_str::<HoldIndex>(&faces).expect_err("too many held");
-        assert_eq!(
-            error.to_string(),
-            format!("{held} dice held: a hold has four at most")
-        );
-    }
-    let four = serde_json::to_string(&[Six; 4]).expect("saved");
-    assert!(serde_json::from_str::<HoldIndex>(&four).is_ok());
+fn the_dice_score_in_each_box_they_may_go_in() {
+    let mut chosen = [One, Two, Three, Four, Five].into_iter();
+    let faces = move || chosen.next().unwrap_or(Six);
+    let mut game = Game::new(vec![Player::new("Ann", None)], faces);
+    assert!(game.choices().is_empty(), "nothing rolled yet");
+    game.roll(NONE_HELD).expect("the first roll");
+    let choices = game.choices();
+    assert_eq!(choices.len(), 13);
+    assert_eq!(choices[&LargeStraight], 40);
+    assert_eq!(choices[&Chance], 15);
+    assert_eq!(choices[&FourOfAKind], 0);
 }

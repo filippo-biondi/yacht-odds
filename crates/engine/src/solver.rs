@@ -1,11 +1,12 @@
 //! Perfect play: the choices that make the final score highest on average, valued by the points
 //! still to come.
 
+use game::{Category, Dice, Rules};
+
 use crate::numbered::{ByHand, HandIndex, HoldIndex};
 use crate::play::{BestPlay, all_ways, first_best};
 use crate::rolls::ROLLS;
 use crate::state::State;
-use crate::{Choice, Dice};
 
 /// For each state, the points still to come on average from the start of its turn, playing
 /// perfectly.
@@ -42,10 +43,10 @@ impl StateValues {
         (bytes.len() == State::COUNT * 4).then(|| StateValues(values.collect()))
     }
 
-    /// What scoring a choice in a state is worth in points still to come: its points and bonuses,
-    /// and the value of the state it leads to.
-    pub fn choice_ev(&self, state: State, choice: Choice) -> f64 {
-        let (next, gain) = state.after(choice);
+    /// What scoring the dice in a box, one they may go in, is worth in points still to come: theirs
+    /// and the bonuses they bring, and the value of the state it leads to.
+    pub fn scoring(&self, state: State, dice: &Dice, category: Category) -> f64 {
+        let (next, gain) = state.score(dice, category);
         f64::from(gain) + self.get(next)
     }
 }
@@ -56,8 +57,8 @@ pub struct Turn {
     state: State,
     /// The expected values of the hands and holds, played for the most.
     play: BestPlay,
-    /// For each hand, its best choice once the last roll is done.
-    best_choice: ByHand<Choice>,
+    /// For each hand, the best box to score it in once the last roll is done.
+    best_choice: ByHand<Category>,
 }
 
 impl Turn {
@@ -66,9 +67,9 @@ impl Turn {
     pub fn new(state: State, values: &StateValues) -> Turn {
         let mut last = ByHand::filled(0.0);
         let best_choice = ByHand::from_fn(|index| {
-            let (choice, ev) = best_box(values, state, &ROLLS.hands[index]);
+            let (category, ev) = best_box(values, state, &ROLLS.hands[index]);
             last[index] = ev;
-            choice
+            category
         });
         Turn {
             state,
@@ -97,8 +98,8 @@ impl Turn {
         self.play.hold(rolls_left, hold_index) / all_ways(rolls_left)
     }
 
-    /// A hand's best choice: of those worth the same, the first on the card.
-    pub(crate) fn best_choice(&self, hand_index: HandIndex) -> Choice {
+    /// A hand's best box: of those worth the same, the first on the card.
+    pub(crate) fn best_choice(&self, hand_index: HandIndex) -> Category {
         self.best_choice[hand_index]
     }
 
@@ -116,11 +117,11 @@ impl Turn {
     }
 }
 
-/// A hand's best choice once the last roll is done, and what it's worth for its points and the
-/// state it leads to: of choices worth the same, the first on the card.
-fn best_box(values: &StateValues, state: State, dice: &Dice) -> (Choice, f64) {
-    first_best(state.choices(dice), |&choice| {
-        values.choice_ev(state, choice)
+/// A hand's best box once the last roll is done, and what scoring it there is worth: of boxes
+/// worth the same, the first on the card.
+fn best_box(values: &StateValues, state: State, dice: &Dice) -> (Category, f64) {
+    first_best(state.allowed(dice), |&category| {
+        values.scoring(state, dice, category)
     })
 }
 

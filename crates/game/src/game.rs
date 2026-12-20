@@ -1,12 +1,29 @@
 //! A game: the players take turns at their cards, each turn rolling up to three times and then
 //! scoring the dice in a box.
 
+use std::collections::BTreeMap;
+
 use serde::{Deserialize, Serialize};
 
-use crate::analysis::Analysis;
-use crate::bot::{Bot, Move};
-use crate::solver::StateValues;
-use crate::{Category, Choice, Dice, Face, HoldIndex, ScoreCard, TurnState};
+use crate::{Category, Dice, Face, ScoreCard, TurnState};
+
+/// A bot, by how well it plays.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Bot {
+    Easy,
+    Medium,
+    Optimal,
+}
+
+/// A move in a turn: hold these dice, by their place on the table, and roll the others, or score
+/// the dice in a box.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Move {
+    Roll { held: [bool; 5] },
+    Score(Category),
+}
 
 /// Someone at the table: a person, or a bot that plays for itself.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -82,12 +99,13 @@ pub enum Step {
     Score {
         player: usize,
         dice: Dice,
-        choice: Choice,
+        category: Category,
     },
 }
 
 /// What a game is at, all that saving it keeps: the players, whose turn it is, where the turn is,
-/// which dice are held, and the steps so far.
+/// the dice held for its last roll, and the steps so far. The dice held for the next roll are the
+/// player's choice until they roll, not the game's.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct GameState {
@@ -95,9 +113,8 @@ pub struct GameState {
     /// Whose turn it is, by their place at the table.
     current: usize,
     turn: TurnState,
-    /// Which of the dice on the table are held, by their place: the player's choice, not where
-    /// the turn is.
-    held: [bool; 5],
+    /// The dice held for the turn's last roll, by their place: none before its first.
+    last_held: [bool; 5],
     /// Every step so far, the first first.
     log: Vec<Step>,
 }
@@ -117,7 +134,7 @@ impl<'a> Game<'a> {
             players,
             current: 0,
             turn: TurnState::Start,
-            held: [false; 5],
+            last_held: [false; 5],
             log: Vec::new(),
         };
         Game::resume(state, random_face)
@@ -150,14 +167,9 @@ impl<'a> Game<'a> {
         self.state.turn
     }
 
-    /// Which of the dice on the table are held, by their place.
-    pub fn held(&self) -> [bool; 5] {
-        self.state.held
-    }
-
-    /// The dice held, to value the hold: none when all five are, as that is rolling none.
-    pub(crate) fn hold(&self) -> Option<HoldIndex> {
-        self.state.turn.hold(self.state.held)
+    /// The dice held for the turn's last roll, by their place: none before its first.
+    pub fn last_held(&self) -> [bool; 5] {
+        self.state.last_held
     }
 
     /// Every step so far, the first first.
@@ -173,25 +185,8 @@ impl<'a> Game<'a> {
             .all(|player| player.card.is_complete())
     }
 
-    /// Holds a die, or lets it go, by its place on the table.
-    pub fn toggle(&mut self, die: usize) -> Result<(), Refusal> {
-        self.may_hold()?;
-        self.state.held[die] = !self.state.held[die];
-        Ok(())
-    }
-
-    /// The dice on the table, to hold some: any time once they're rolled, though with no roll
-    /// left, holding changes nothing.
-    fn may_hold(&self) -> Result<Dice, Refusal> {
-        match self.state.turn {
-            _ if self.is_over() => Err(Refusal::Over),
-            TurnState::Start => Err(Refusal::NotRolled),
-            TurnState::Rolled { dice, .. } => Ok(dice),
-        }
-    }
-
-    /// Rolls the dice not held.
-    pub fn roll(&mut self) -> Result<(), Refusal> {
+    /// Rolls the dice not held, those held by their place on the table: none before the first roll.
+    pub fn roll(&mut self, held: [bool; 5]) -> Result<(), Refusal> {
         if self.is_over() {
             return Err(Refusal::Over);
         }
@@ -202,10 +197,13 @@ impl<'a> Game<'a> {
         if rolls_left == 0 {
             return Err(Refusal::NoRollLeft);
         }
-        if self.hold().is_none() {
+        if self.state.turn == TurnState::Start && held != [false; 5] {
+            return Err(Refusal::NotRolled);
+        }
+        if held == [true; 5] {
             return Err(Refusal::AllHeld);
         }
-        let (turn, held, random_face) = (self.state.turn, self.state.held, &mut self.random_face);
+        let (turn, random_face) = (self.state.turn, &mut self.random_face);
         let dice = Dice::new(std::array::from_fn(|die| match turn {
             TurnState::Rolled { dice, .. } if held[die] => dice[die],
             _ => random_face(),
@@ -219,6 +217,7 @@ impl<'a> Game<'a> {
             dice,
             rolls_left: rolls_left - 1,
         };
+        self.state.last_held = held;
         Ok(())
     }
 
@@ -231,44 +230,24 @@ impl<'a> Game<'a> {
             return Err(Refusal::NotRolled);
         };
         let card = &mut self.state.players[self.state.current].card;
-        let choice = card
-            .choices(&dice)
-            .find(|choice| choice.category == category)
-            .ok_or(Refusal::NotAllowed(category))?;
-        card.score(choice);
+        card.score(category, &dice)?;
         self.state.log.push(Step::Score {
             player: self.state.current,
             dice,
-            choice,
+            category,
         });
         self.state.current = (self.state.current + 1) % self.state.players.len();
         self.state.turn = TurnState::Start;
-        self.state.held = [false; 5];
+        self.state.last_held = [false; 5];
         Ok(())
     }
 
-    /// Plays the next move of the bot whose turn it is, by the values of perfect play: holding dice
-    /// and rolling the others, or scoring them. A bot that isn't optimal draws on `random` for
-    /// numbers from 0 to 1.
-    pub fn play_bot(
-        &mut self,
-        values: &StateValues,
-        random: impl FnMut() -> f64,
-    ) -> Result<(), Refusal> {
-        // A full card has nothing to analyse
-        if self.is_over() {
-            return Err(Refusal::Over);
-        }
-        let player = self.current();
-        let bot = player.bot.ok_or(Refusal::NotABot)?;
-        let analysis = Analysis::new(values, &player.card);
-        let state = self.turn();
-        match bot.next_move(&analysis, &state, self.held(), random) {
-            Move::Roll { held } => {
-                self.state.held = held;
-                self.roll()
-            }
-            Move::Score(choice) => self.score(choice.category),
+    /// Each box the dice on the table may go in, with what they score there: none before the
+    /// first roll.
+    pub fn choices(&self) -> BTreeMap<Category, u16> {
+        match self.turn() {
+            TurnState::Start => BTreeMap::new(),
+            TurnState::Rolled { dice, .. } => self.current().card.choices(&dice),
         }
     }
 }

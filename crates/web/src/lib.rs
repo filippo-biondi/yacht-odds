@@ -1,12 +1,13 @@
-//! The engine as the browser calls it, through WebAssembly: what the app needs, in shapes
-//! TypeScript takes.
+//! The game, its odds and its bots as the browser calls them, through WebAssembly: what the app
+//! needs, in shapes TypeScript takes.
 
-mod game;
+mod web_game;
 
-pub use game::WebGame;
+pub use web_game::WebGame;
 
-use engine::ScoreCard;
 use engine::solver::StateValues;
+use engine::state::State;
+use game::ScoreCard;
 use wasm_bindgen::prelude::*;
 
 /// Perfect play's values, loaded from the bytes the `solve` program writes.
@@ -38,6 +39,6 @@ impl Values {
     /// The final score perfect play expects from the start of a game: what an empty card is worth.
     #[wasm_bindgen(js_name = expectedGame)]
     pub fn expected_game(&self) -> f64 {
-        self.values.get(ScoreCard::default().state())
+        self.values.get(State::of(&ScoreCard::default()))
     }
 }

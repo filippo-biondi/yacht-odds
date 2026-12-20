@@ -1,7 +1,7 @@
-use engine::Category::{self, *};
-use engine::ScoreCard;
 use engine::solver::{StateValues, Turn};
 use engine::state::{Boxes, State};
+use game::Category::{self, *};
+use game::ScoreCard;
 
 /// The state with only these boxes open, the upper bonus won and no Yacht scored.
 fn only_open(open: &[Category]) -> State {
@@ -35,7 +35,7 @@ fn a_yacht_alone_is_worth_fifty_times_its_chance_in_three_rolls() {
 #[test]
 fn perfect_play_averages_254_5877_points() {
     let values = StateValues::solve();
-    let average = values.get(ScoreCard::default().state());
+    let average = values.get(State::of(&ScoreCard::default()));
     assert!((average - 254.5877).abs() < 1e-4, "{average}");
 }
 

@@ -1,7 +1,11 @@
-use engine::Category::*;
-use engine::Face::*;
+use std::collections::BTreeMap;
+
+use engine::HoldIndex;
 use engine::odds::{BoxOdds, Goal, Target};
-use engine::{Category, Choice, Dice, Face, HoldIndex, ScoreCard, TurnState};
+use engine::state::State;
+use game::Category::*;
+use game::Face::*;
+use game::{Category, Dice, Face, ScoreCard, TurnState};
 
 /// Dice rolled, with these rolls left.
 fn rolled(dice: &Dice, rolls_left: usize) -> TurnState {
@@ -20,7 +24,7 @@ fn held(faces: &[Face]) -> HoldIndex {
 fn made_on_an_empty_card(category: Category) -> Target {
     Target::Made {
         category,
-        state: ScoreCard::default().state(),
+        state: State::of(&ScoreCard::default()),
     }
 }
 
@@ -58,17 +62,11 @@ fn four_alike_held_make_five_one_time_in_six() {
     assert_eq!(chance.ways * 36, chance.out_of * 11);
 }
 
-/// A card with these boxes filled, the others open.
+/// A card with these points in these boxes, the others open, loaded as a card saved is.
 fn card(filled: &[(Category, u16)]) -> ScoreCard {
-    let mut card = ScoreCard::default();
-    for &(category, points) in filled {
-        card.score(Choice {
-            category,
-            points,
-            yacht_bonus: false,
-        });
-    }
-    card
+    let scores: BTreeMap<Category, u16> = filled.iter().copied().collect();
+    let saved = serde_json::json!({ "scores": scores, "yachtBonuses": 0 });
+    serde_json::from_value(saved).expect("a card")
 }
 
 #[test]

@@ -1,7 +1,7 @@
 //! A game, as the app plays it: its moves, and what it's at as a plain object, to show and to save.
 
-use engine::game::{Game, GameState, Player};
-use engine::{Category, Face};
+use engine::advice::{advice, box_odds};
+use game::{Category, Face, Game, GameState, Player};
 use serde::Serialize;
 use wasm_bindgen::prelude::*;
 
@@ -53,14 +53,10 @@ impl WebGame {
         self.game.is_over()
     }
 
-    /// Holds a die, or lets it go, by its place on the table, 0 to 4.
-    pub fn toggle(&mut self, die: usize) -> Result<(), JsError> {
-        Ok(self.game.toggle(die)?)
-    }
-
-    /// Rolls the dice not held.
-    pub fn roll(&mut self) -> Result<(), JsError> {
-        Ok(self.game.roll()?)
+    /// Rolls the dice not held, those held by their place on the table: `[true, false, ...]`, all
+    /// false before the first roll.
+    pub fn roll(&mut self, held: JsValue) -> Result<(), JsError> {
+        Ok(self.game.roll(dice_held(held)?)?)
     }
 
     /// Scores the dice in a box, by its name, such as `"fullHouse"`, and passes the turn on.
@@ -73,33 +69,37 @@ impl WebGame {
     /// rolling the others, or scoring them. An error on a person's turn.
     #[wasm_bindgen(js_name = playBot)]
     pub fn play_bot(&mut self, values: &Values) -> Result<(), JsError> {
-        Ok(self.game.play_bot(values, js_sys::Math::random)?)
+        Ok(bot::play(&mut self.game, values, js_sys::Math::random)?)
     }
 
-    /// Each box the dice on the table may go in, with what they score there: `{ box: { points,
-    /// yachtBonus } }`.
+    /// Each box the dice on the table may go in, with the points they score there: `{ box: points }`.
     pub fn choices(&self) -> Result<JsValue, JsError> {
         plain(&self.game.choices())
     }
 
-    /// Perfect play's advice for the turn at hand: `{ expected, expectedHolding, bestHold,
-    /// shouldStop, choices, aims }`.
-    pub fn advice(&self, values: &Values) -> Result<JsValue, JsError> {
-        plain(&self.game.advice(values)?)
+    /// Perfect play's advice for the turn at hand, holding these dice by their place: `{ expected,
+    /// expectedHolding, best, aims }`, `best` being `{ roll: { held } }` or `{ score: box }`.
+    pub fn advice(&self, held: JsValue, values: &Values) -> Result<JsValue, JsError> {
+        plain(&advice(&self.game, dice_held(held)?, values)?)
     }
 
-    /// Each open box's chance of being made this turn, in the card's order: `[{ category,
-    /// chanceHolding, bestChance, atLeast }]`.
+    /// Each open box's chance of being made this turn, holding these dice by their place, in the
+    /// card's order: `[{ category, chanceHolding, bestChance, atLeast }]`.
     #[wasm_bindgen(js_name = boxOdds)]
-    pub fn box_odds(&self) -> Result<JsValue, JsError> {
-        plain(&self.game.box_odds())
+    pub fn box_odds(&self, held: JsValue) -> Result<JsValue, JsError> {
+        plain(&box_odds(&self.game, dice_held(held)?))
     }
 }
 
-/// Something of the engine's as a plain object, as JavaScript reads it.
+/// Something of the game's or the engine's as a plain object, as JavaScript reads it.
 fn plain(value: &impl Serialize) -> Result<JsValue, JsError> {
     let plain = serde_wasm_bindgen::Serializer::json_compatible();
     Ok(value.serialize(&plain)?)
+}
+
+/// The dice held, by their place on the table, from five booleans.
+fn dice_held(held: JsValue) -> Result<[bool; 5], JsError> {
+    Ok(serde_wasm_bindgen::from_value(held)?)
 }
 
 /// A face at random, as a die shows.

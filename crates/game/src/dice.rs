@@ -64,9 +64,9 @@ impl TryFrom<u8> for Face {
 }
 
 /// How many of some dice show each face, in the faces' order: the dice, in no order.
-pub(crate) type Counts = [u16; 6];
+pub type Counts = [u16; 6];
 
-pub(crate) fn counts(faces: &[Face]) -> Counts {
+pub fn counts(faces: &[Face]) -> Counts {
     let mut counts = [0; 6];
     for face in faces {
         counts[face.value() as usize - 1] += 1;
@@ -87,6 +87,10 @@ pub struct Dice {
     run_start: u16,
     /// What the dice score in each box, by the box's place, with no Joker.
     points: [u16; 13],
+    /// Whether all five show the same face.
+    yacht: bool,
+    /// What the dice score in each box as a Joker, by the box's place.
+    joker_points: [u16; 13],
 }
 
 impl Dice {
@@ -105,9 +109,19 @@ impl Dice {
             longest_run,
             run_start,
             points: [0; 13],
+            yacht: counts.contains(&5),
+            joker_points: [0; 13],
         };
         for category in Category::all() {
             dice.points[category.place()] = scoring::points(category, &dice);
+        }
+        for category in Category::all() {
+            dice.joker_points[category.place()] = match category {
+                Category::FullHouse => scoring::FULL_HOUSE_SCORE,
+                Category::SmallStraight => scoring::SMALL_STRAIGHT_SCORE,
+                Category::LargeStraight => scoring::LARGE_STRAIGHT_SCORE,
+                _ => dice.score(category),
+            };
         }
         dice
     }
@@ -115,6 +129,12 @@ impl Dice {
     /// What the dice score in a box as they are, with no Joker.
     pub fn score(&self, category: Category) -> u16 {
         self.points[category.place()]
+    }
+
+    /// What the dice, a Yacht, score in a box as a Joker: full points in a lower box, even for the
+    /// straights.
+    pub fn joker_score(&self, category: Category) -> u16 {
+        self.joker_points[category.place()]
     }
 
     /// How many dice show a face.
@@ -156,7 +176,7 @@ impl Dice {
 
     /// Whether all five dice show the same face.
     pub fn is_yacht(&self) -> bool {
-        self.counts.contains(&5)
+        self.yacht
     }
 }
 

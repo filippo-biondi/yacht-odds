@@ -3,13 +3,14 @@
 
 use std::collections::BTreeMap;
 
+use crate::state::State;
+use game::{Category, Dice, Face, Rules, ScoreCard, TurnState};
 use serde::Serialize;
 
+use crate::HoldIndex;
 use crate::numbered::HandIndex;
 use crate::play::BestPlay;
 use crate::rolls::ROLLS;
-use crate::state::State;
-use crate::{Category, Dice, Face, HoldIndex, ScoreCard, TurnState};
 
 /// A chance, as so many ways out of all the ways the dice can fall.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -53,9 +54,10 @@ impl Target {
     pub fn is_reached_by(self, dice: &Dice) -> bool {
         match self {
             Target::AtLeast { face, count } => dice.count(face) >= count,
-            Target::Made { category, state } => state
-                .choices(dice)
-                .any(|choice| choice.category == category && choice.points > 0),
+            Target::Made { category, state } => {
+                let allowed = state.allowed(dice).any(|allowed| allowed == category);
+                allowed && state.points(dice, category) > 0
+            }
         }
     }
 }
@@ -143,7 +145,7 @@ pub struct BoxOdds {
 impl BoxOdds {
     /// Counts the goals of each open box of a card.
     pub fn new(card: &ScoreCard) -> BoxOdds {
-        let state = card.state();
+        let state = State::of(card);
         let goals = |category| match category {
             Category::Upper(face) => [3, 4, 5]
                 .map(|count| Goal::new(Target::AtLeast { face, count }))
@@ -177,7 +179,7 @@ impl BoxOdds {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::Category::LargeStraight;
+    use game::Category::LargeStraight;
 
     /// Dice rolled, with these rolls left.
     fn rolled(dice: &Dice, rolls_left: usize) -> TurnState {
@@ -191,7 +193,7 @@ mod tests {
     fn made_on_an_empty_card(category: Category) -> Target {
         Target::Made {
             category,
-            state: ScoreCard::default().state(),
+            state: State::of(&ScoreCard::default()),
         }
     }
 

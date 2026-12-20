@@ -1,5 +1,5 @@
-use engine::Dice;
-use engine::Face::*;
+use game::Dice;
+use game::Face::*;
 
 #[test]
 fn knows_its_faces_counts_and_longest_run() {

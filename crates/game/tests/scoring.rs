@@ -1,7 +1,7 @@
-use engine::Category::{self, *};
-use engine::Face::{Five, Six};
-use engine::scoring::scoring_dice;
-use engine::{Dice, Face};
+use game::Category::{self, *};
+use game::Face::{Five, Six};
+use game::scoring::scoring_dice;
+use game::{Dice, Face};
 
 /// Dice from their pips, in order.
 fn dice(pips: [u8; 5]) -> Dice {

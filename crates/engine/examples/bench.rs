@@ -1,9 +1,9 @@
 //! Times the solver: a turn from an empty card, and every state. Run it in release:
 //! `cargo run --release --example bench`.
 
-use engine::ScoreCard;
 use engine::solver::{StateValues, Turn};
 use engine::state::State;
+use game::ScoreCard;
 use std::time::Instant;
 
 fn main() {
@@ -11,7 +11,7 @@ fn main() {
     let count: usize = layers.iter().map(Vec::len).sum();
     println!("states solved: {count}");
     let values = StateValues::zeros();
-    let state = ScoreCard::default().state();
+    let state = State::of(&ScoreCard::default());
     let start = Instant::now();
     for _ in 0..500 {
         std::hint::black_box(Turn::new(state, &values).ev());

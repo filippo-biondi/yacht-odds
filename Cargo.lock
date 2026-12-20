@@ -440,10 +440,27 @@ dependencies = [
 ]
 
 [[package]]
+name = "yacht-bot"
+version = "0.1.0"
+dependencies = [
+ "yacht-engine",
+ "yacht-game",
+]
+
+[[package]]
 name = "yacht-engine"
 version = "0.1.0"
 dependencies = [
  "rayon",
+ "serde",
+ "serde_json",
+ "yacht-game",
+]
+
+[[package]]
+name = "yacht-game"
+version = "0.1.0"
+dependencies = [
  "serde",
  "serde_json",
 ]
@@ -457,7 +474,9 @@ dependencies = [
  "serde-wasm-bindgen",
  "wasm-bindgen",
  "wasm-bindgen-test",
+ "yacht-bot",
  "yacht-engine",
+ "yacht-game",
 ]
 
 [[package]]

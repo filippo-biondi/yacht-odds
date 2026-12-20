@@ -1,6 +1,6 @@
 [package]
 name = "yacht-engine"
-description = "The dice game Yacht: its rules, its odds and perfect play"
+description = "The odds of Yacht and perfect play: its values, analysis, advice and review"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -16,6 +16,7 @@ default = ["parallel"]
 parallel = ["dep:rayon"]
 
 [dependencies]
+game = { package = "yacht-game", path = "../game" }
 rayon = { workspace = true, optional = true }
 serde.workspace = true
 

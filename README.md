@@ -4,8 +4,14 @@ The dice game Yacht, by the rules of its best-known version, with the odds of
 the game at hand and perfect play: the choices that make the final score
 highest on average.
 
-`crates/engine` is the game in Rust: the rules, the odds and perfect play.
-`crates/web` is the engine as the browser calls it, through WebAssembly.
+The Rust crates, each on those before it:
+
+- `crates/game`: the rules, and a game played by them.
+- `crates/engine`: the odds and perfect play: the values of every card, the
+  analysis of a turn, the odds of each box, and a game's advice and review.
+- `crates/bot`: bots that play by perfect play's values.
+- `crates/web`: the three as the browser calls them, through WebAssembly, in a
+  single module.
 
 ## Build and check
 

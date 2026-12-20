@@ -3,9 +3,8 @@
 
 use std::ops::{Index, IndexMut};
 
+use game::Face;
 use serde::{Deserialize, Serialize};
-
-use crate::Face;
 
 /// How many hands there are: the sets of five faces, in no order.
 pub const HANDS: usize = 252;

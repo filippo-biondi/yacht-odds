@@ -1,6 +1,6 @@
 [package]
 name = "yacht-web"
-description = "The Yacht engine as the browser calls it, through WebAssembly"
+description = "Yacht's game, odds and bots as the browser calls them, through WebAssembly"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -11,8 +11,10 @@ license.workspace = true
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
+bot = { package = "yacht-bot", path = "../bot" }
 # One core in the browser: the engine without rayon
 engine = { package = "yacht-engine", path = "../engine", default-features = false }
+game = { package = "yacht-game", path = "../game" }
 js-sys = "0.3"
 serde.workspace = true
 serde-wasm-bindgen = "0.6"

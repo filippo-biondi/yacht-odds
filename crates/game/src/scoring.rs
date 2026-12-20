@@ -29,16 +29,6 @@ pub(crate) fn points(category: Category, dice: &Dice) -> u16 {
     }
 }
 
-/// What a Yacht scores in a lower box as a Joker: full points, even for the straights.
-pub fn joker_score(category: Category, dice: &Dice) -> u16 {
-    match category {
-        FullHouse => FULL_HOUSE_SCORE,
-        SmallStraight => SMALL_STRAIGHT_SCORE,
-        LargeStraight => LARGE_STRAIGHT_SCORE,
-        _ => dice.score(category),
-    }
-}
-
 /// Which of the dice score in a box: all five for a Joker, none when the dice don't make the box.
 pub fn scoring_dice(category: Category, dice: &Dice, joker: bool) -> [bool; 5] {
     if joker {

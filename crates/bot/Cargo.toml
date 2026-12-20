@@ -1,0 +1,22 @@
+[package]
+name = "yacht-bot"
+description = "Bots that play Yacht by the values of perfect play"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[lib]
+name = "bot"
+
+[dependencies]
+engine = { package = "yacht-engine", path = "../engine", default-features = false }
+game = { package = "yacht-game", path = "../game" }
+
+[dev-dependencies]
+# The tests solve every state: on all cores
+engine = { package = "yacht-engine", path = "../engine" }
+
+[lints]
+workspace = true
