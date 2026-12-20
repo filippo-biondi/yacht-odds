@@ -15,7 +15,11 @@ use crate::state::State;
 /// Where the turn is, as perfect play sees it.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
-#[cfg_attr(feature = "web", derive(tsify::Tsify))]
+#[cfg_attr(
+    feature = "web",
+    derive(tsify::Tsify),
+    tsify(hashmap_as_object, missing_as_null)
+)]
 pub struct Advice {
     /// The final score expected from here, playing perfectly.
     pub expected: f64,

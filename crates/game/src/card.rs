@@ -8,7 +8,11 @@ use crate::{Category, Dice, Refusal, Rules};
 /// One player's score card: the points in each box filled, and the Yacht bonuses won.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-#[cfg_attr(feature = "web", derive(tsify::Tsify))]
+#[cfg_attr(
+    feature = "web",
+    derive(tsify::Tsify),
+    tsify(hashmap_as_object, missing_as_null)
+)]
 pub struct ScoreCard {
     #[cfg_attr(feature = "web", tsify(type = "Partial<Record<Category, number>>"))]
     scores: BTreeMap<Category, u16>,
