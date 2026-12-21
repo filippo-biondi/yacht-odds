@@ -21,56 +21,66 @@
   }
 </script>
 
-<main>
-  <h1>Yacht Odds</h1>
-  {#await values}
-    <p>Loading perfect play…</p>
-  {:then}
-    {#if play}
-      <Table {play} onnew={newGame} />
-    {:else}
-      <Setup onstart={start} />
-    {/if}
-  {:catch failure}
-    <p role="alert">The engine didn't load: {failure.message}</p>
-  {/await}
-</main>
+<div class="app">
+  <header>
+    <h1>Yacht <span>Odds</span></h1>
+  </header>
+
+  <main>
+    {#await values}
+      <p class="loading">Loading perfect play…</p>
+    {:then}
+      {#if play}
+        <Table {play} onnew={newGame} />
+      {:else}
+        <Setup onstart={start} />
+      {/if}
+    {:catch failure}
+      <p role="alert">The engine didn't load: {failure.message}</p>
+    {/await}
+  </main>
+</div>
 
 <style>
-  :global(:root) {
-    --line: #ddd;
-    --held: #fff3c4;
-    --offer: #1a6fd1;
-    font-family: system-ui, sans-serif;
-    color-scheme: light dark;
+  /* The whole screen, no more: the game fits it without scrolling. In one column, as wide as a
+     big phone at most, so the dice don't grow past a comfortable size; the screens below go by
+     the width it gives them, so this is the one place that says when the card goes beside the
+     rest: on wide screens, and on phones on their side */
+  .app {
+    height: 100dvh;
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr);
+    max-width: calc(32rem + 2 * var(--gap));
+    margin: 0 auto;
   }
-  @media (prefers-color-scheme: dark) {
-    :global(:root) {
-      --line: #444;
-      --held: #5a4a00;
-      --offer: #7ab4ff;
+  @media (min-width: 860px), (orientation: landscape) and (min-width: 560px) {
+    .app {
+      max-width: 84rem;
     }
   }
-  :global(body) {
-    margin: 0;
-  }
-  /* Big enough to tap */
-  :global(button),
-  :global(input),
-  :global(select) {
-    font: inherit;
-    padding: 0.4rem 0.6rem;
-  }
-  :global(button.primary) {
-    padding: 0.6rem 1.6rem;
-  }
-  main {
-    max-width: 32rem;
-    margin: 0 auto;
-    padding: 1rem;
+  header {
+    padding: 0.7rem var(--gap) 0;
   }
   h1 {
+    margin: 0;
+    font-family: var(--display);
+    font-size: var(--text-title);
+    font-weight: 600;
+    letter-spacing: 0.01em;
+  }
+  h1 span {
+    color: var(--gold);
+  }
+  /* All the height left, for the game to fill or to sit in the middle of */
+  main {
+    container: frame / inline-size;
+    min-height: 0;
+    display: grid;
+    grid-template-rows: minmax(0, 1fr);
+    padding: 0.7rem var(--gap) max(var(--gap), env(safe-area-inset-bottom));
+  }
+  .loading {
+    color: var(--muted);
     text-align: center;
-    margin-top: 0;
   }
 </style>

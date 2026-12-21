@@ -1,96 +1,220 @@
 <script lang="ts">
-  import { BOX_NAMES, LOWER, UPPER } from './boxes';
+  import { flip } from 'svelte/animate';
+  import { prefersReducedMotion } from 'svelte/motion';
+  import { BOX_NAMES, LOWER, SHORT_NAMES, UPPER } from './boxes';
   import type { Category } from './engine';
   import type { Play } from './play.svelte';
 
-  let { play, onscore }: { play: Play; onscore: (category: Category) => void } = $props();
+  let { play }: { play: Play } = $props();
 
-  /** The points a player scored in a box: none while it's open. */
-  function scored(place: number, category: Category): number | undefined {
-    return play.state.players[place].card.scores[category];
+  /** The room a box needs for its name and its edges, for the score of the player shown, and for
+   * each of the others'. */
+  const NAME_PX = 126;
+  const SHOWN_PX = 40;
+  const SCORE_PX = 24;
+
+  /** The width of a column of boxes, measured by the browser. */
+  let width = $state(0);
+
+  const card = $derived(play.state.players[play.shown].card);
+  const totals = $derived(play.totals[play.shown]);
+  /** Whether the card shown is the one being played, so its open boxes offer the dice's points. */
+  const live = $derived(play.shown === play.state.current && !play.isOver);
+
+  /** The players whose scores show, the one whose card is shown last, so always at the box's right:
+   * everyone, or only them where the boxes are too narrow, as showing some would mislead. */
+  const others = $derived(
+    play.state.players.map((_, place) => place).filter((place) => place !== play.shown),
+  );
+  const allFit = $derived(NAME_PX + SHOWN_PX + others.length * SCORE_PX <= width);
+  const places = $derived(allFit ? [...others, play.shown] : [play.shown]);
+
+  function offered(category: Category): number | undefined {
+    return live ? play.choices[category] : undefined;
   }
 
-  /** The points the dice on the table would score in a box, on its player's turn. */
-  function offered(place: number, category: Category): number | undefined {
-    return place === play.state.current ? play.choices[category] : undefined;
+  /** What a player's column says in a box: their score, or the points on offer to them. */
+  function pointsOf(place: number, category: Category): number | undefined {
+    const score = play.state.players[place].card.scores[category];
+    return score ?? (place === play.shown ? offered(category) : undefined);
   }
 </script>
 
-{#snippet boxes(categories: Category[])}
-  {#each categories as category (category)}
-    <tr>
-      <th scope="row">{BOX_NAMES[category]}</th>
-      {#each play.state.players as _, place (place)}
-        <td>
-          {#if scored(place, category) !== undefined}
-            {scored(place, category)}
-          {:else if offered(place, category) !== undefined && play.isPersonsTurn}
-            <button class="offer" onclick={() => onscore(category)}>{offered(place, category)}</button>
-          {:else if offered(place, category) !== undefined}
-            <span class="offer">{offered(place, category)}</span>
-          {/if}
-        </td>
-      {/each}
-    </tr>
+{#snippet scores(pointsOf: (place: number) => number | undefined)}
+  {#each places as place (place)}
+    <span
+      class={{ score: true, numbers: true, shown: place === play.shown }}
+      style="--player: var(--p{place})"
+      animate:flip={{ duration: prefersReducedMotion.current ? 0 : 300 }}
+    >
+      {pointsOf(place) ?? ''}
+    </span>
   {/each}
 {/snippet}
 
-{#snippet sum(name: string, value: (place: number) => number)}
-  <tr class="sum">
-    <th scope="row">{name}</th>
-    {#each play.totals as _, place (place)}
-      <td>{value(place)}</td>
-    {/each}
-  </tr>
+{#snippet cell(category: Category)}
+  <button
+    class={{
+      cell: true,
+      scored: card.scores[category] !== undefined,
+      offered: offered(category) !== undefined,
+      zero: offered(category) === 0,
+      selected: play.selected === category,
+    }}
+    disabled={!live || offered(category) === undefined || !play.canMove}
+    aria-pressed={play.selected === category}
+    onclick={() => play.select(category)}
+  >
+    <span class="name">
+      <span class="long">{BOX_NAMES[category]}</span>
+      <span class="short">{SHORT_NAMES[category]}</span>
+    </span>
+    {#if category === 'yacht' && totals.yachtBonus > 0}
+      <span class="yacht-bonus numbers">+{totals.yachtBonus}</span>
+    {/if}
+    {@render scores((place) => pointsOf(place, category))}
+  </button>
 {/snippet}
 
-<table>
-  <thead>
-    <tr>
-      <th></th>
-      {#each play.state.players as player, place (place)}
-        <th scope="col" class={{ current: place === play.state.current && !play.isOver }}>
-          {player.name}
-        </th>
-      {/each}
-    </tr>
-  </thead>
-  <tbody>
-    {@render boxes(UPPER)}
-    {@render sum('Upper bonus', (place) => play.totals[place].upperBonus)}
-    {@render boxes(LOWER)}
-    {@render sum('Yacht bonus', (place) => play.totals[place].yachtBonus)}
-    {@render sum('Total', (place) => play.totals[place].total)}
-  </tbody>
-</table>
+<section class="card" style="--player: var(--p{play.shown})">
+  <div class="column" bind:clientWidth={width}>
+    {#each UPPER as category (category)}
+      {@render cell(category)}
+    {/each}
+    <!-- Once won, the bonus is a score as the others -->
+    <div class={{ cell: true, bonus: totals.upperBonus === 0, scored: totals.upperBonus > 0 }}>
+      <span class="name">Bonus <small class="numbers">{totals.upper}/63</small></span>
+      {@render scores((place) => play.totals[place].upperBonus || undefined)}
+    </div>
+  </div>
+  <div class="column">
+    {#each LOWER as category (category)}
+      {@render cell(category)}
+    {/each}
+  </div>
+</section>
 
 <style>
-  table {
-    width: 100%;
-    border-collapse: collapse;
+  .card {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: var(--gap-small);
+    min-height: 0;
   }
-  th,
-  td {
-    padding: 0.25rem 0.4rem;
-    border-bottom: 1px solid var(--line);
-    text-align: right;
+  .column {
+    display: grid;
+    grid-template-rows: repeat(7, minmax(2rem, 1fr));
+    gap: var(--gap-small);
+    min-height: 0;
   }
-  th[scope='row'] {
+
+  /* A box, raised on the felt while it's open */
+  .cell {
+    display: flex;
+    align-items: center;
+    min-width: 0;
+    padding: 0 clamp(0.5rem, 1.2vmin, 0.9rem) 0 clamp(0.75rem, 1.6vmin, 1.25rem);
+    border-radius: var(--radius-small);
+    border: 1.5px solid var(--line);
+    background: var(--raised);
+    box-shadow: var(--shadow);
     text-align: left;
-    font-weight: normal;
+    font-size: var(--text-normal);
   }
-  .sum th,
-  .sum td {
-    font-weight: bold;
+  .cell:disabled {
+    opacity: 1;
   }
-  .current {
-    text-decoration: underline;
+  .cell:hover:not(:disabled) {
+    background: var(--raised-hover);
   }
-  .offer {
-    color: var(--offer);
+  /* A filled box is sunk into the felt */
+  .scored {
+    border-color: transparent;
+    background: var(--sunken);
+    box-shadow: var(--inset);
   }
-  button.offer {
-    width: 100%;
-    text-align: right;
+  .selected {
+    border-color: var(--player);
+    background: color-mix(in srgb, var(--player) 22%, transparent);
+  }
+  /* The upper bonus, until it's won */
+  .bonus {
+    border-style: dashed;
+    background: none;
+    box-shadow: none;
+  }
+
+  .name {
+    container: name / inline-size;
+    flex: 1;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .scored .name,
+  .bonus small {
+    color: var(--muted);
+  }
+  .short {
+    display: none;
+  }
+  /* Too narrow for the longest name */
+  @container name (max-width: 7.6em) {
+    .long {
+      display: none;
+    }
+    .short {
+      display: inline;
+    }
+  }
+  /* The bonuses of the Yachts after the first, beside its 50 */
+  .yacht-bonus {
+    font-size: var(--text-tiny);
+    font-weight: 700;
+    color: var(--gold);
+  }
+
+  /* A player's column, in their color */
+  .score {
+    flex: none;
+    width: 1.5rem;
+    text-align: center;
+    font-size: var(--text-tiny);
+    font-weight: 600;
+    color: var(--player);
+    opacity: 0.8;
+    transition:
+      width 0.3s,
+      font-size 0.3s,
+      color 0.3s,
+      opacity 0.3s;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .score {
+      transition: none;
+    }
+  }
+  /* The column of the card shown grows, as it moves to the right: as wide as two digits need */
+  .score.shown {
+    width: 1.35em;
+    font-size: var(--text-title);
+    font-weight: 700;
+    color: var(--text);
+    opacity: 1;
+  }
+  .offered .score.shown {
+    color: var(--player);
+    /* In their color from the start, unlike a score, which turns white */
+    transition-property: width, font-size, opacity;
+    animation: appear 0.2s;
+  }
+  .zero .score.shown {
+    color: var(--faint);
+    font-weight: 400;
+  }
+  @keyframes appear {
+    from {
+      opacity: 0;
+    }
   }
 </style>

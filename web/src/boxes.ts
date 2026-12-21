@@ -26,3 +26,12 @@ export const UPPER = ALL.slice(0, 6);
 
 /** The lower boxes, each scoring a pattern. */
 export const LOWER = ALL.slice(6);
+
+/** The names again, short enough for a narrow box. */
+export const SHORT_NAMES: Record<Category, string> = {
+  ...BOX_NAMES,
+  threeOfAKind: '3 of a kind',
+  fourOfAKind: '4 of a kind',
+  smallStraight: 'Sm straight',
+  largeStraight: 'Lg straight',
+};

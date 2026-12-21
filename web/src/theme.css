@@ -1,0 +1,147 @@
+/* The app's look: a game table of green felt, ivory dice and gold, as variables every screen
+   uses. */
+
+:root {
+  color-scheme: dark;
+  --font: system-ui, sans-serif;
+  /* For the title, the totals and the big moments */
+  --display: 'Fraunces Variable', Georgia, serif;
+  --text-tiny: 0.75rem;
+  --text-small: 0.9rem;
+  --text-normal: clamp(0.92rem, 1.7vmin, 1.1rem);
+  --text-large: clamp(1.05rem, 2vmin, 1.3rem);
+  --text-title: clamp(1.4rem, 3vmin, 1.9rem);
+
+  --felt-light: #155a44;
+  --felt: #0c3b2d;
+  --felt-dark: #051c15;
+  --gold: #f2c14e;
+  --ivory: #f7f1e1;
+  --ivory-shade: #dcd3bc;
+  --pip-light: #3a4a43;
+  --pip: #1b2a24;
+
+  --text: #f4f1e8;
+  --muted: #a6bfb3;
+  --faint: #6e8a7e;
+  --error: #ff8a7a;
+  --line: rgb(255 255 255 / 12%);
+  /* Raised on the felt, and sunk into it */
+  --raised: rgb(255 255 255 / 8%);
+  --raised-hover: rgb(255 255 255 / 13%);
+  --sunken: rgb(0 0 0 / 22%);
+  --shadow: 0 1px 2px rgb(0 0 0 / 30%), 0 6px 14px rgb(0 0 0 / 18%);
+  --inset: inset 0 2px 5px rgb(0 0 0 / 35%);
+  /* The dice's, one on the felt and one lifted off it */
+  --die-shadow: 0 4px 4px rgb(0 0 0 / 35%);
+  --die-shadow-lifted: 0 8px 6px rgb(0 0 0 / 35%);
+  --die-edge: rgb(0 0 0 / 12%);
+
+  /* Each player's color, by their place at the table: gold first, as the phone app had */
+  --p0: #f2c14e;
+  --p1: #8ec5f0;
+  --p2: #f08f74;
+  --p3: #8fd694;
+  --p4: #b89af0;
+  --p5: #ee8fbc;
+
+  --radius: 14px;
+  --radius-small: 10px;
+  /* Spacing that grows with the screen: as on a phone up to one, roomier on big ones */
+  --gap: clamp(1rem, 2.2vmin, 1.8rem);
+  --gap-small: clamp(0.45rem, 1.1vmin, 0.85rem);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  min-height: 100dvh;
+  font-family: var(--font);
+  color: var(--text);
+  -webkit-font-smoothing: antialiased;
+  /* The felt, lit from above, with a faint grain */
+  background:
+    url('./assets/grain.svg'),
+    radial-gradient(ellipse at 50% 0%, var(--felt-light), var(--felt) 55%, var(--felt-dark));
+  background-attachment: fixed;
+}
+
+button,
+input,
+select {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  cursor: pointer;
+  border: none;
+  border-radius: 999px;
+  padding: 0.6rem 1.2rem;
+  background: var(--raised);
+  transition:
+    background 0.15s,
+    transform 0.1s,
+    opacity 0.15s;
+}
+
+button:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+button:disabled {
+  cursor: default;
+  opacity: 0.45;
+}
+
+button.primary {
+  background: var(--gold);
+  color: var(--felt-dark);
+  font-weight: 700;
+  padding: 0.8rem 1.8rem;
+}
+
+button.ghost {
+  background: none;
+  color: var(--gold);
+}
+
+input,
+select {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-small);
+  background-color: var(--sunken);
+  padding: 0.55rem 0.7rem;
+}
+
+/* The select's own arrow, drawn with room to breathe, as browsers place theirs at the edge */
+select {
+  appearance: none;
+  padding-right: 2.2rem;
+  background-image:
+    linear-gradient(45deg, transparent 50%, var(--muted) 50%),
+    linear-gradient(135deg, var(--muted) 50%, transparent 50%);
+  background-position:
+    right 1.05rem center,
+    right 0.75rem center;
+  background-size: 0.32rem 0.32rem;
+  background-repeat: no-repeat;
+}
+
+option {
+  background: var(--felt-dark);
+}
+
+input:focus,
+select:focus,
+button:focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 2px;
+}
+
+.numbers {
+  font-variant-numeric: tabular-nums;
+}

@@ -90,7 +90,8 @@ version as the crate:
 cargo install wasm-bindgen-cli --version 0.2.130 --locked
 ```
 
-`npm run build` type-checks the app and builds it into `dist`. With Nix,
+`npm run build` checks the app (its formatting with Prettier, which `npm run format`
+fixes, and its types) and builds it into `dist`. With Nix,
 `nix build .#web` builds it the same way, without the values, which are solved
 apart; `nix flake check` builds it too.
 

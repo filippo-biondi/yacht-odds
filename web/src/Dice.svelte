@@ -1,51 +1,54 @@
 <script lang="ts">
+  import Die from './Die.svelte';
   import type { Play } from './play.svelte';
 
   let { play }: { play: Play } = $props();
-
-  /** Each face as a die shows it. */
-  const FACES = ['⚀', '⚁', '⚂', '⚃', '⚄', '⚅'];
 </script>
 
-<div class="dice">
+<div class="dice" style="--player: var(--p{play.state.current})">
   {#if play.dice}
     {#each play.dice as face, place (place)}
       <button
-        class={{ die: true, held: play.held[place] }}
+        class="die"
         aria-pressed={play.held[place]}
         aria-label="{face}{play.held[place] ? ', held' : ''}"
+        disabled={!play.canMove}
         onclick={() => play.toggle(place)}
       >
-        {FACES[face - 1]}
+        <!-- The dice held for this roll stay put -->
+        <Die {face} held={play.held[place]} rolling={play.rolling && !play.state.lastHeld[place]} />
       </button>
     {/each}
   {:else}
-    {#each FACES.slice(0, 5) as _, place (place)}
-      <span class="die blank" aria-hidden="true">⚀</span>
+    {#each [1, 2, 3, 4, 5] as place (place)}
+      <div class="die blank"></div>
     {/each}
   {/if}
 </div>
 
 <style>
   .dice {
-    display: flex;
-    gap: 0.4rem;
-    justify-content: center;
-    margin: 1rem 0;
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    /* At most as wide as the table says: in proportion to short screens, in one column */
+    max-width: var(--dice-width, 100%);
+    margin: 0 auto;
+    gap: clamp(0.4rem, 2vw, 1.2rem);
+    /* Room for a held die to lift */
+    padding: 0.5rem 0 0.7rem;
   }
   .die {
-    font-size: 3rem;
-    line-height: 1;
-    padding: 0.1rem 0.2rem;
-    border: 2px solid transparent;
-    border-radius: 0.5rem;
+    padding: 0;
     background: none;
+    border-radius: 20%;
+    aspect-ratio: 1;
   }
-  .held {
-    border-color: currentColor;
-    background: var(--held);
+  .die:disabled {
+    opacity: 1;
   }
   .blank {
-    opacity: 0.2;
+    border: 2px dashed var(--line);
+    border-radius: 20%;
+    background: var(--sunken);
   }
 </style>

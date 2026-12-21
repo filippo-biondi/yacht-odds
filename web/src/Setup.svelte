@@ -25,8 +25,8 @@
   }
 </script>
 
-<section>
-  <h2>Players</h2>
+<section class="setup">
+  <h2>New game</h2>
   <ol>
     {#each players as player, place (place)}
       <li>
@@ -36,34 +36,67 @@
             <option value={kind.bot}>{kind.label}</option>
           {/each}
         </select>
-        {#if players.length > 1}
-          <button aria-label="Remove {player.name}" onclick={() => players.splice(place, 1)}>
-            ✕
-          </button>
-        {/if}
+        <button
+          class="remove"
+          aria-label="Remove {player.name}"
+          disabled={players.length === 1}
+          onclick={() => players.splice(place, 1)}
+        >
+          ✕
+        </button>
       </li>
     {/each}
   </ol>
-  {#if players.length < MOST}
-    <button onclick={add}>Add a player</button>
-  {/if}
-  <button class="primary" onclick={() => onstart(players.map((player) => ({ ...player })))}>
+  <button class="ghost" disabled={players.length >= MOST} onclick={add}>+ Add a player</button>
+  <button class="primary start" onclick={() => onstart(players.map((player) => ({ ...player })))}>
     Start
   </button>
 </section>
 
 <style>
+  /* A panel on the felt */
+  .setup {
+    align-self: start;
+    width: 100%;
+    max-width: 30rem;
+    padding: var(--gap);
+    background: var(--raised);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow);
+    margin: 0 auto;
+    display: grid;
+    gap: 0.6rem;
+  }
+  h2 {
+    margin: 0 0 0.4rem;
+    font-family: var(--display);
+    color: var(--gold);
+  }
   ol {
+    margin: 0;
     padding: 0;
     list-style: none;
+    display: grid;
+    gap: 0.5rem;
   }
   li {
-    display: flex;
+    display: grid;
+    grid-template-columns: 1fr auto auto;
     gap: 0.5rem;
-    margin-bottom: 0.5rem;
   }
   input {
-    flex: 1;
     min-width: 0;
+  }
+  .remove {
+    padding: 0.4rem 0.75rem;
+    background: none;
+    color: var(--muted);
+  }
+  .ghost {
+    justify-self: start;
+  }
+  .start {
+    margin-top: 0.4rem;
   }
 </style>

@@ -7,15 +7,19 @@
     "wasm": "cargo build --release --package yacht-web --target wasm32-unknown-unknown && wasm-bindgen --target web --out-dir src/wasm ../target/wasm32-unknown-unknown/release/yacht_web.wasm",
     "values": "cargo run --release --bin solve -- public/values.bin",
     "dev": "vite",
-    "check": "svelte-check --tsconfig ./tsconfig.json --fail-on-warnings",
-    "build": "svelte-check --tsconfig ./tsconfig.json --fail-on-warnings && vite build"
+    "format": "prettier --write .",
+    "check": "prettier --check . && svelte-check --tsconfig ./tsconfig.json --fail-on-warnings",
+    "build": "npm run check && vite build"
   },
   "devDependencies": {
+    "@fontsource-variable/fraunces": "^5.3.2",
     "@sveltejs/vite-plugin-svelte": "^7.3.3",
     "@tsconfig/svelte": "^5.0.9",
+    "prettier": "^3.10.3",
+    "prettier-plugin-svelte": "^4.2.0",
     "svelte": "^5.63.0",
     "svelte-check": "^4.8.1",
-    "typescript": "^5.9.3",
+    "typescript": "^6.0.3",
     "vite": "^8.4.4"
   }
 }

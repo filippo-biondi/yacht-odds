@@ -74,7 +74,7 @@
           pname = "yacht-odds-web";
           inherit (commonArgs) version;
           src = ./web;
-          npmDepsHash = "sha256-r6MRUZXkGou77CAsaLMZXX4Pc5F5Wyiodym7j4dVNcw=";
+          npmDepsHash = "sha256-pQ67y4lPgRzaGjM5i/iePfM0+wERcCU5WAM4myLhNnQ=";
           preBuild = "cp -r ${wasmPackage} src/wasm";
           installPhase = "cp -r dist $out";
         };
