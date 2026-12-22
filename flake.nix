@@ -74,9 +74,21 @@
           pname = "yacht-odds-web";
           inherit (commonArgs) version;
           src = ./web;
-          npmDepsHash = "sha256-pQ67y4lPgRzaGjM5i/iePfM0+wERcCU5WAM4myLhNnQ=";
+          npmDepsHash = "sha256-5MB8tTz7YBQl4/8spC8uGdzV1ZburqWe6oXmPVflNFw=";
           preBuild = "cp -r ${wasmPackage} src/wasm";
           installPhase = "cp -r dist $out";
+        };
+
+        # The app's tests, which build it and play it in Chromium. The browser comes from nixpkgs, so
+        # package.json pins the Playwright of the same version
+        browsers = pkgs.playwright-driver.browsers;
+        webTest = web.overrideAttrs {
+          name = "yacht-odds-web-test";
+          PLAYWRIGHT_BROWSERS_PATH = browsers;
+          # The build has no fonts of its own: Android's, as a phone shows the app
+          FONTCONFIG_FILE = pkgs.makeFontsConf {fontDirectories = [pkgs.roboto];};
+          buildPhase = "runHook preBuild; npm test";
+          installPhase = "touch $out";
         };
       in {
         checks = {
@@ -89,6 +101,7 @@
           fmt = craneLib.cargoFmt {inherit (commonArgs) src;};
           wasm-test = craneLib.cargoTest (wasmArgs // {cargoArtifacts = wasmArtifacts;});
           inherit web;
+          web-test = webTest;
         };
 
         packages = {inherit web;};
@@ -96,6 +109,7 @@
         # cargo, rustc, clippy and rustfmt come with crane's shell
         devShells.default = craneLib.devShell {
           packages = [pkgs.rust-analyzer pkgs.wasm-bindgen-cli_0_2_130 pkgs.nodejs];
+          PLAYWRIGHT_BROWSERS_PATH = browsers;
         };
       }
     );

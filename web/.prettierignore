@@ -1,3 +1,4 @@
 dist/
 src/wasm/
 package-lock.json
+test-results/

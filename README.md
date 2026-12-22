@@ -95,6 +95,15 @@ fixes, and its types) and builds it into `dist`. With Nix,
 `nix build .#web` builds it the same way, without the values, which are solved
 apart; `nix flake check` builds it too.
 
+`npm test` builds the app and plays it in Chromium: moves show what they should, and
+the game fits screens from a small phone to a big desktop with nothing cut or moving.
+The tests are in `web/tests`, and `nix flake check` runs them too. Without Nix,
+Playwright downloads its own browser, once for each version:
+
+```bash
+npx playwright install chromium
+```
+
 ## License
 
 [GPL-3.0-or-later](LICENSE).

@@ -1,0 +1,95 @@
+// A game played in the app: what each move shows.
+
+import { expect, test } from '@playwright/test';
+import { mainButton, openBoxes, playBots, playTurn, rigDice, startGame } from './app';
+
+test('a game is played to its end', async ({ page }) => {
+  const errors: Error[] = [];
+  page.on('pageerror', (error) => errors.push(error));
+
+  await startGame(page, 2);
+  for (let round = 0; round < 13; round++) {
+    await playTurn(page);
+    await playBots(page);
+  }
+  await expect(page.locator('.headline')).toHaveText(/(wins|tie)!$/);
+
+  await page.getByRole('button', { name: 'New game' }).click();
+  await expect(page.getByRole('button', { name: 'Start' })).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test('the dice held stay for the next roll', async ({ page }) => {
+  await startGame(page, 1);
+  await rigDice(page, 2);
+  await mainButton(page).click();
+  await page.locator('.die').first().click();
+  await rigDice(page, 5);
+  await mainButton(page).click();
+  await expect(page.getByRole('button', { name: '2, held' })).toHaveCount(1);
+  await expect(page.getByRole('button', { name: '5', exact: true })).toHaveCount(4);
+});
+
+test('a bot shows the dice it holds before it rolls the others', async ({ page }) => {
+  const pause = () => page.clock.runFor(700);
+  const held = page.getByRole('button', { name: '6, held' });
+  await startGame(page, 2, 'Optimal bot');
+  await playTurn(page);
+
+  await rigDice(page, 6, 6, 6, 6, 1);
+  await pause();
+  await expect(page.getByRole('button', { name: '6', exact: true })).toHaveCount(4);
+  await pause();
+  await expect(held).toHaveCount(4);
+  await expect(page.getByRole('button', { name: '1', exact: true })).toHaveCount(1);
+  await pause();
+  await expect(held).toHaveCount(4);
+  await expect(page.getByRole('button', { name: '6', exact: true })).toHaveCount(1);
+});
+
+test("looking at another player's card lets the box selected go", async ({ page }) => {
+  await startGame(page, 2);
+  await mainButton(page).click();
+  await openBoxes(page).first().click();
+  await expect(mainButton(page)).toHaveAccessibleName(/^Score/);
+
+  await page.getByRole('button', { name: "Show Bot's card" }).click();
+  await expect(page.locator('.cell.selected')).toHaveCount(0);
+  await expect(mainButton(page)).toHaveAccessibleName(/^Roll/);
+});
+
+test('each Yacht after the first adds 100 beside its 50', async ({ page }) => {
+  await startGame(page, 1);
+  await rigDice(page, 6);
+  const yacht = page.getByRole('button', { name: /^Yacht/ });
+
+  await mainButton(page).click();
+  await yacht.click();
+  await mainButton(page).click();
+  await expect(yacht).toHaveAccessibleName(/^Yacht 50$/);
+
+  await playTurn(page);
+  await expect(yacht).toHaveAccessibleName(/^Yacht \+100 50$/);
+});
+
+test.describe('with motion', () => {
+  test.use({ contextOptions: { reducedMotion: 'no-preference' } });
+
+  test('the boxes keep the last points until the dice land', async ({ page }) => {
+    const chance = page.getByRole('button', { name: /^Chance/ });
+    await startGame(page, 1);
+
+    await rigDice(page, 1);
+    await mainButton(page).click();
+    await expect(chance).toHaveAccessibleName(/^Chance$/);
+    await page.clock.runFor(1000);
+    await expect(chance).toHaveAccessibleName(/^Chance 5$/);
+
+    await rigDice(page, 6);
+    await mainButton(page).click();
+    await expect(chance).toHaveAccessibleName(/^Chance 5$/);
+    await expect(chance).toBeDisabled();
+    await page.clock.runFor(1000);
+    await expect(chance).toHaveAccessibleName(/^Chance 30$/);
+  });
+});

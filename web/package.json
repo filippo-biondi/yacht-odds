@@ -9,10 +9,12 @@
     "dev": "vite",
     "format": "prettier --write .",
     "check": "prettier --check . && svelte-check --tsconfig ./tsconfig.json --fail-on-warnings",
-    "build": "npm run check && vite build"
+    "build": "npm run check && vite build",
+    "test": "playwright test"
   },
   "devDependencies": {
     "@fontsource-variable/fraunces": "^5.3.2",
+    "@playwright/test": "1.64.1",
     "@sveltejs/vite-plugin-svelte": "^7.3.3",
     "@tsconfig/svelte": "^5.0.9",
     "prettier": "^3.10.3",

@@ -1,0 +1,65 @@
+// The app as the tests drive it: a game started in the browser, its time and its dice in the
+// test's hands.
+
+import { expect, type Locator, type Page } from '@playwright/test';
+
+/** What `values.bin` weighs: a number of 4 bytes for each state of a card. */
+const VALUES_BYTES = 4 * 2 ** 20;
+
+/** Longer than any round of bots takes. */
+const ROUND_MS = 120_000;
+
+/** Opens the app and starts a game: the first player a person, the others bots of a kind. */
+export async function startGame(page: Page, players: number, bot = 'Medium bot') {
+  // Values of zero, rather than solving them: the bots play by them, badly, but by the rules
+  await page.route('**/values.bin', (route) => route.fulfill({ body: '\0'.repeat(VALUES_BYTES) }));
+  await page.clock.install({ time: 0 });
+  await page.goto('/');
+
+  const start = page.getByRole('button', { name: 'Start' });
+  await expect(start).toBeVisible();
+  // From here time passes only when a test says so
+  await page.clock.pauseAt(ROUND_MS);
+
+  if (players === 1) {
+    await page.getByRole('button', { name: 'Remove Bot' }).click();
+  }
+  // The form starts with two
+  for (let place = 1; place < players; place++) {
+    if (place > 1) {
+      await page.getByRole('button', { name: '+ Add a player' }).click();
+    }
+    await page.getByLabel('Plays as').nth(place).selectOption(bot);
+  }
+  await start.click();
+}
+
+/** Has the dice land on these faces from now on, one after another, and over again. */
+export async function rigDice(page: Page, ...faces: number[]) {
+  await page.evaluate((faces) => {
+    let rolled = 0;
+    Math.random = () => (faces[rolled++ % faces.length] - 0.5) / 6;
+  }, faces);
+}
+
+/** The button that rolls, and scores the box selected. */
+export function mainButton(page: Page): Locator {
+  return page.locator('.actions .primary');
+}
+
+/** The boxes the dice may be scored in. */
+export function openBoxes(page: Page): Locator {
+  return page.locator('.cell.offered');
+}
+
+/** Plays the person's turn, scoring its first roll in the first box open. */
+export async function playTurn(page: Page) {
+  await mainButton(page).click();
+  await openBoxes(page).first().click();
+  await mainButton(page).click();
+}
+
+/** Lets the bots play until it's the person's turn again, or the game is over. */
+export async function playBots(page: Page) {
+  await page.clock.runFor(ROUND_MS);
+}
