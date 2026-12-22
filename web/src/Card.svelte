@@ -172,7 +172,8 @@
     opacity: 1;
   }
   .cell:hover:not(:disabled) {
-    background: var(--raised-hover);
+    /* Over the box's own color, whichever it has */
+    background-image: linear-gradient(var(--hover), var(--hover));
   }
   /* A filled box is sunk into the felt */
   .scored {

@@ -244,3 +244,14 @@ test('the hints name the boxes to aim for, while rolling on is best', async ({ p
   await mainButton(page).click();
   await expect(aims).toHaveCount(0);
 });
+
+test('a box selected keeps its color under the mouse', async ({ page }) => {
+  const box = openBoxes(page).last();
+  const color = () => box.evaluate((element) => getComputedStyle(element).backgroundColor);
+  await startGame(page, 1);
+  await mainButton(page).click();
+  await box.hover();
+  const open = await color();
+  await box.click();
+  expect(await color()).not.toEqual(open);
+});
