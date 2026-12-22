@@ -69,7 +69,7 @@
           });
 
         # The app, built and type-checked, the WebAssembly package in it; the values of perfect play
-        # are left out, to be solved apart
+        # are left out
         web = pkgs.buildNpmPackage {
           pname = "yacht-odds-web";
           inherit (commonArgs) version;
@@ -78,6 +78,22 @@
           preBuild = "cp -r ${wasmPackage} src/wasm";
           installPhase = "cp -r dist $out";
         };
+
+        # Perfect play's values, solved: a file
+        values = craneLib.mkCargoDerivation (commonArgs
+          // {
+            pname = "yacht-odds-values";
+            inherit cargoArtifacts;
+            buildPhaseCargoCommand = "cargo run --release --locked --bin solve -- values.bin";
+            installPhaseCommand = "cp values.bin $out";
+            doInstallCargoArtifacts = false;
+          });
+
+        # The app with the values, whole: what a web server serves
+        site = pkgs.runCommand "yacht-odds-site" {} ''
+          cp -r --no-preserve=mode ${web} $out
+          cp ${values} $out/values.bin
+        '';
 
         # The app's tests, which build it and play it in Chromium. The browser comes from nixpkgs, so
         # package.json pins the Playwright of the same version
@@ -104,7 +120,7 @@
           web-test = webTest;
         };
 
-        packages = {inherit web;};
+        packages = {inherit web site;};
 
         # cargo, rustc, clippy and rustfmt come with crane's shell
         devShells.default = craneLib.devShell {

@@ -1,0 +1,39 @@
+# Publishes the app on GitHub Pages: https://filippo-biondi.github.io/yacht-odds/
+name: Pages
+
+on:
+  push:
+    branches: [main]
+  # To publish again by hand, from the Actions tab
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One at a time: a newer push waits for the one being published, and replaces those still waiting
+concurrency:
+  group: pages
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: cachix/install-nix-action@v32
+      - run: nix build --print-build-logs .#site
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: result
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5

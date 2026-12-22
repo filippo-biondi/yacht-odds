@@ -92,8 +92,12 @@ cargo install wasm-bindgen-cli --version 0.2.130 --locked
 
 `npm run build` checks the app (its formatting with Prettier, which `npm run format`
 fixes, and its types) and builds it into `dist`. With Nix,
-`nix build .#web` builds it the same way, without the values, which are solved
-apart; `nix flake check` builds it too.
+`nix build .#site` builds it the same way and solves the values, into `result`, a
+folder any web server can serve.
+
+Each push to `main` on GitHub publishes it at
+<https://filippo-biondi.github.io/yacht-odds/>. For that, the repository's Pages
+settings need "GitHub Actions" as their source.
 
 `npm test` builds the app and plays it in Chromium: moves show what they should, and
 the game fits screens from a small phone to a big desktop with nothing cut or moving.
