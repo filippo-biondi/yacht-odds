@@ -14,7 +14,8 @@ import {
   type Totals,
   type Values,
 } from './engine';
-import { help } from './help.svelte';
+import { nameMove, type Choice } from './advice';
+import { settings } from './settings.svelte';
 
 /** How long a bot pauses before each move, and between holding dice and rolling, so its turn can
  * be followed. */
@@ -59,9 +60,39 @@ export class Play {
     this.isPersonsTurn && this.rollsLeft > 0 ? this.#shown.game.boxOdds([...this.held]) : [],
   );
   /** Perfect play's advice for the person to move, holding the dice they hold: none on a bot's
-   * turn, while the dice roll, or with the help off. */
-  readonly advice: Advice | null = $derived.by(() =>
-    help.on && this.canMove ? this.#shown.game.advice([...this.held], this.#values) : null,
+   * turn, while the dice roll, or with the hints off. */
+  readonly #analysis: Advice | null = $derived.by(() =>
+    settings.hints !== 'off' && this.canMove
+      ? this.#shown.game.advice([...this.held], this.#values)
+      : null,
+  );
+  /** The advice to show before the person chooses. */
+  readonly advice = $derived(settings.hints === 'live' ? this.#analysis : null);
+  /** The final score expected, playing perfectly from here. */
+  readonly expected = $derived(this.#analysis?.expected ?? null);
+  /** What the person is about to do with the dice, against the best move: none without dice on the
+   * table or advice to go by. */
+  readonly #choice: Choice | null = $derived.by(() => {
+    if (!this.#analysis || !this.dice) return null;
+    const { expected, expectedHolding, expectedScoring } = this.#analysis;
+    const best = nameMove(this.#analysis.best, this.dice);
+    if (this.selected) {
+      return { kind: 'score', best, cost: expected - expectedScoring[this.selected]! };
+    }
+    // After the last roll, or holding all five, there's no roll to make
+    if (this.rollsLeft === 0 || expectedHolding === null) {
+      return { kind: 'nothing', best, cost: 0 };
+    }
+    const kind = this.held.includes(true) ? 'hold' : 'rollAll';
+    return { kind, best, cost: expected - expectedHolding };
+  });
+  /** The choice to weigh before the person makes it. */
+  readonly choice = $derived(settings.hints === 'live' ? this.#choice : null);
+  /** The last choice made, until the next one is begun. */
+  #lastChoice: Choice | null = $state(null);
+  /** The choice to tell the person about after it, once the dice land. */
+  readonly feedback = $derived(
+    settings.hints === 'after' && !this.rolling ? this.#lastChoice : null,
   );
 
   constructor(players: Player[], values: Values) {
@@ -111,6 +142,7 @@ export class Play {
   /** Holds a die or lets it go, by its place, once the dice are rolled. */
   toggle(die: number) {
     if (this.canMove && this.dice) {
+      this.#lastChoice = null;
       this.held[die] = !this.held[die];
     }
   }
@@ -119,6 +151,7 @@ export class Play {
   roll() {
     if (this.canMove) {
       this.selected = null;
+      this.#lastChoice = this.#choice;
       this.#roll();
     }
   }
@@ -133,6 +166,7 @@ export class Play {
   /** Picks a box to score the dice in, or lets it go when picked again. */
   select(category: Category) {
     if (this.canMove && this.choices[category] !== undefined) {
+      this.#lastChoice = null;
       this.selected = this.selected === category ? null : category;
     }
   }
@@ -140,6 +174,7 @@ export class Play {
   /** Scores the dice in the box picked, and passes the turn on. */
   score() {
     if (this.selected !== null) {
+      this.#lastChoice = this.#choice;
       this.#score(this.selected);
       this.selected = null;
     }

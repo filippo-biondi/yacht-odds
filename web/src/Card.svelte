@@ -3,7 +3,7 @@
   import { prefersReducedMotion } from 'svelte/motion';
   import { BOX_NAMES, LOWER, SHORT_NAMES, UPPER } from './boxes';
   import type { BoxChance, Category } from './engine';
-  import { odds } from './help.svelte';
+  import { settings } from './settings.svelte';
   import Odds from './Odds.svelte';
   import type { Play } from './play.svelte';
 
@@ -47,7 +47,7 @@
 
   /** A box's odds, on the card being played: but for Chance, which is always sure. */
   function oddsOf(category: Category): BoxChance | undefined {
-    if (!odds.on || !live || category === 'chance') return undefined;
+    if (!settings.odds || !live || category === 'chance') return undefined;
     return play.odds.find((chance) => chance.category === category);
   }
 

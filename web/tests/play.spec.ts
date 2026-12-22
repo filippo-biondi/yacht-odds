@@ -1,7 +1,7 @@
 // A game played in the app: what each move shows.
 
 import { expect, test } from '@playwright/test';
-import { mainButton, openBoxes, playBots, playTurn, rigDice, startGame } from './app';
+import { chooseHints, mainButton, openBoxes, playBots, playTurn, rigDice, startGame } from './app';
 
 test('a game is played to its end', async ({ page }) => {
   const errors: Error[] = [];
@@ -123,7 +123,7 @@ test('the help marks the dice to hold and to drop', async ({ page }) => {
   await rigDice(page, 6, 6, 6, 6, 1);
   await mainButton(page).click();
   await expect(sixes.getByText('hold')).toHaveCount(4);
-  await expect(hint).toHaveText('Best: hold 6 6 6 6');
+  await expect(hint).toHaveText(/^Best: hold 6 6 6 6 · yours −\d+\.\d$/);
 
   await one.click();
   await expect(one.getByText('drop')).toBeVisible();
@@ -144,7 +144,8 @@ test('the help marks the box to score, and says what another costs', async ({ pa
   await rigDice(page, 1, 2, 3, 4, 5);
   await mainButton(page).click();
   await expect(straight.getByText('score')).toBeVisible();
-  await expect(hint).toHaveText('Best: Lg straight');
+  // Rolling them all again would cost too
+  await expect(hint).toHaveText(/^Best: Lg straight · yours −\d+\.\d$/);
 
   // With values of zero only this turn counts: 15 points rather than 40
   await page.getByRole('button', { name: /^Chance/ }).click();
@@ -153,18 +154,43 @@ test('the help marks the box to score, and says what another costs', async ({ pa
   await expect(hint).toHaveText('The best box');
 });
 
-test('the help stays off once turned off', async ({ page }) => {
-  const help = page.getByRole('button', { name: 'Help' });
+test('the hints stay off once turned off', async ({ page }) => {
   await startGame(page, 1);
   await mainButton(page).click();
   await expect(page.locator('.tag')).not.toHaveCount(0);
-  await help.click();
+  await chooseHints(page, 'No hints');
   await expect(page.locator('.tag')).toHaveCount(0);
   await expect(page.getByText(/^Expect/)).toHaveCount(0);
 
   await page.reload();
   await page.getByRole('button', { name: 'Start' }).click();
-  await expect(help).toHaveAttribute('aria-pressed', 'false');
+  await expect(page.getByRole('button', { name: 'Hints: No hints' })).toBeVisible();
+});
+
+test('feedback tells how good each choice was, once made', async ({ page }) => {
+  const hint = page.locator('.hint');
+  await startGame(page, 2);
+  await chooseHints(page, 'Feedback');
+  await rigDice(page, 6, 6, 6, 6, 1);
+  await mainButton(page).click();
+  // Nothing gives the best move away before the choice
+  await expect(page.locator('.tag')).toHaveCount(0);
+  await expect(hint).toHaveText('Tap dice to hold them, or pick a box');
+
+  await page.locator('.die').last().click();
+  await rigDice(page, 1, 2, 3, 4);
+  await mainButton(page).click();
+  await expect(hint).toHaveText(/^Better: hold 6 6 6 6 · −\d+\.\d$/);
+
+  // It stays while the bot plays, until the next choice is begun
+  await page.getByRole('button', { name: /^Small straight/ }).click();
+  await expect(hint).toHaveText('Score it, or tap another box');
+  await mainButton(page).click();
+  await expect(hint).toHaveText(/^(That was the best box|Better: )/);
+  await playBots(page);
+  await expect(hint).toHaveText(/^(That was the best box|Better: )/);
+  await mainButton(page).click();
+  await expect(hint).toHaveText('Tap dice to hold them, or pick a box');
 });
 
 test("each open box shows its odds with the dice held, until there's no roll left", async ({
@@ -188,4 +214,16 @@ test("each open box shows its odds with the dice held, until there's no roll lef
   await rigDice(page, 1);
   await mainButton(page).click();
   await expect(page.locator('.bar')).toHaveCount(0);
+});
+
+test('after the last roll, only a box selected has a cost', async ({ page }) => {
+  const hint = page.locator('.hint');
+  await startGame(page, 1);
+  await rigDice(page, 1, 2, 3, 4, 5);
+  for (let roll = 0; roll < 3; roll++) {
+    await mainButton(page).click();
+  }
+  await expect(hint).toHaveText('Best: Lg straight');
+  await page.getByRole('button', { name: /^Chance/ }).click();
+  await expect(hint).toHaveText('Best: Lg straight · yours −25.0');
 });

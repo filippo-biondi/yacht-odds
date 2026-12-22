@@ -63,3 +63,9 @@ export async function playTurn(page: Page) {
 export async function playBots(page: Page) {
   await page.clock.runFor(ROUND_MS);
 }
+
+/** Chooses when the hints show, by the name the menu gives it. */
+export async function chooseHints(page: Page, name: string) {
+  await page.getByRole('button', { name: /^Hints/ }).click();
+  await page.locator('.menu').getByText(name).click();
+}

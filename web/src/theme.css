@@ -27,6 +27,7 @@
   --text: #f4f1e8;
   --muted: #a6bfb3;
   --faint: #6e8a7e;
+  --good: #9be0a0;
   --error: #ff8a7a;
   --line: rgb(255 255 255 / 12%);
   /* Raised on the felt, and sunk into it */
@@ -109,6 +110,18 @@ button.primary {
 
 button.ghost {
   background: none;
+  color: var(--gold);
+}
+
+/* A button that is an icon, gold while what it stands for is on */
+button.icon {
+  display: flex;
+  padding: 0.3rem;
+  background: none;
+  color: var(--faint);
+}
+
+button.icon.on {
   color: var(--gold);
 }
 
