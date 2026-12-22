@@ -1,7 +1,7 @@
 // Perfect play's advice in words.
 
 import { SHORT_NAMES } from './boxes';
-import type { Dice, Move } from './engine';
+import type { Advice, Category, Dice, Move } from './engine';
 
 /** What a player is about to do with the dice, or did, against the best move. */
 export interface Choice {
@@ -38,4 +38,14 @@ export function hintFor(choice: Choice): string {
 export function feedbackOn(choice: Choice): string {
   if (!isBest(choice)) return `Better: ${choice.best} · −${choice.cost.toFixed(1)}`;
   return choice.kind === 'score' ? 'That was the best box' : 'That was the best hold';
+}
+
+/** The least chance of ending the turn in a box that makes it one to aim for. */
+const LEAST_AIM = 0.1;
+
+/** The chance that perfect play ends the turn in a box, for the boxes to aim for. */
+export function aimFor(category: Category, aims: Advice['aims']): number | undefined {
+  const aim = aims[category];
+  const chance = aim ? aim.ways / aim.outOf : 0;
+  return chance >= LEAST_AIM ? chance : undefined;
 }

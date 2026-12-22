@@ -60,9 +60,9 @@ export class Play {
     this.isPersonsTurn && this.rollsLeft > 0 ? this.#shown.game.boxOdds([...this.held]) : [],
   );
   /** Perfect play's advice for the person to move, holding the dice they hold: none on a bot's
-   * turn, while the dice roll, or with the hints off. */
+   * turn, or with the hints off. While the dice roll it's still the last ones'. */
   readonly #analysis: Advice | null = $derived.by(() =>
-    settings.hints !== 'off' && this.canMove
+    settings.hints !== 'off' && this.isPersonsTurn
       ? this.#shown.game.advice([...this.held], this.#values)
       : null,
   );

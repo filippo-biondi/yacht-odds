@@ -102,7 +102,7 @@ test.describe('with motion', () => {
 
     await rigDice(page, 1);
     await mainButton(page).click();
-    await expect(chance).toHaveAccessibleName(/^Chance$/);
+    await expect(chance.locator('.score')).toHaveText('');
     await page.clock.runFor(1000);
     await expect(chance).toHaveAccessibleName(/^Chance 5$/);
 
@@ -133,7 +133,7 @@ test('the help marks the dice to hold and to drop', async ({ page }) => {
   for (let six = 0; six < 4; six++) {
     await sixes.nth(six).click();
   }
-  await expect(page.locator('.tag')).toHaveCount(0);
+  await expect(page.locator('.dice .tag')).toHaveCount(0);
   await expect(hint).toHaveText('You hold the best dice');
 });
 
@@ -226,4 +226,21 @@ test('after the last roll, only a box selected has a cost', async ({ page }) => 
   await expect(hint).toHaveText('Best: Lg straight');
   await page.getByRole('button', { name: /^Chance/ }).click();
   await expect(hint).toHaveText('Best: Lg straight · yours −25.0');
+});
+
+test('the hints name the boxes to aim for, while rolling on is best', async ({ page }) => {
+  const aims = page.locator('.tag').filter({ hasText: 'aim' });
+  await startGame(page, 1);
+  // From before the first roll
+  await expect(aims).not.toHaveCount(0);
+
+  // Four sixes and two rolls to come: a Yacht 11 times in 36, or else what four sixes are good for
+  await rigDice(page, 6, 6, 6, 6, 1);
+  await mainButton(page).click();
+  await expect(page.getByRole('button', { name: /^Yacht/ })).toContainText('aim 31%');
+
+  // Nothing to aim for when scoring is best
+  await rigDice(page, 1, 2, 3, 4, 5);
+  await mainButton(page).click();
+  await expect(aims).toHaveCount(0);
 });

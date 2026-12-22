@@ -1,6 +1,7 @@
 <script lang="ts">
   import { flip } from 'svelte/animate';
   import { prefersReducedMotion } from 'svelte/motion';
+  import { aimFor } from './advice';
   import { BOX_NAMES, LOWER, SHORT_NAMES, UPPER } from './boxes';
   import type { BoxChance, Category } from './engine';
   import { settings } from './settings.svelte';
@@ -45,6 +46,11 @@
     return live ? play.choices[category] : undefined;
   }
 
+  /** The chance of a box to aim for, while rolling is best. */
+  function aimOf(category: Category): number | undefined {
+    return live && play.advice && !best ? aimFor(category, play.advice.aims) : undefined;
+  }
+
   /** A box's odds, on the card being played: but for Chance, which is always sure. */
   function oddsOf(category: Category): BoxChance | undefined {
     if (!settings.odds || !live || category === 'chance') return undefined;
@@ -78,6 +84,7 @@
 
 {#snippet cell(category: Category)}
   {const chance = $derived(oddsOf(category))}
+  {const aim = $derived(aimOf(category))}
   <button
     class={{
       cell: true,
@@ -86,7 +93,10 @@
       zero: offered(category) === 0,
       selected: play.selected === category,
       best: best === category,
+      aim: aim !== undefined,
+      tall,
     }}
+    style:--aim-chance={aim}
     disabled={!live || offered(category) === undefined || !play.canMove}
     aria-pressed={play.selected === category}
     onclick={() => play.select(category)}
@@ -102,6 +112,8 @@
     {@render scores((place) => pointsOf(place, category))}
     {#if best === category && play.selected !== category}
       <span class="tag">score</span>
+    {:else if aim !== undefined}
+      <span class="tag numbers">aim {Math.round(aim * 100)}%</span>
     {/if}
     {#if chance}<Odds odds={chance} />{/if}
   </button>
@@ -184,10 +196,23 @@
       box-shadow: 0 0 10px color-mix(in srgb, var(--player) 45%, transparent);
     }
   }
+  /* Tinted as strongly as it's likely */
+  .aim:not(.selected) {
+    background: color-mix(in srgb, var(--aim) calc(var(--aim-chance) * 45%), var(--raised));
+  }
+  .aim .tag {
+    background: var(--aim);
+  }
   /* On the box's upper edge, so it takes no room of its own */
   .tag {
     top: -0.55rem;
     left: 0.7rem;
+  }
+  /* In a short box, clear of the name */
+  .cell:not(.tall) .tag {
+    top: -0.65rem;
+    left: auto;
+    right: 2.2rem;
   }
   /* The upper bonus, until it's won */
   .bonus {

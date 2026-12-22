@@ -6,7 +6,7 @@
 
   /** The dice perfect play holds, by their place: none when it has no roll to make. */
   const best = $derived(
-    play.advice && 'roll' in play.advice.best ? play.advice.best.roll.held : null,
+    play.canMove && play.advice && 'roll' in play.advice.best ? play.advice.best.roll.held : null,
   );
 
   /** What the help says to do with a die: hold it, or let it go. */

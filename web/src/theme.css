@@ -27,6 +27,8 @@
   --text: #f4f1e8;
   --muted: #a6bfb3;
   --faint: #6e8a7e;
+  /* Where perfect play is heading */
+  --aim: #b3a6ff;
   --good: #9be0a0;
   --error: #ff8a7a;
   --line: rgb(255 255 255 / 12%);
