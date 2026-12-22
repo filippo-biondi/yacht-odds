@@ -23,7 +23,6 @@
   const hint = $derived.by(() => {
     if (play.feedback) return feedbackOn(play.feedback);
     if (!play.isPersonsTurn) return `${play.current.name} is playing…`;
-    if (play.rolling) return '';
     if (!play.dice) return 'Roll to start your turn';
     if (play.choice) return hintFor(play.choice);
     if (play.selected) return 'Score it, or tap another box';

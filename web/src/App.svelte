@@ -28,8 +28,8 @@
   <header>
     <h1>Yacht <span>Odds</span></h1>
     {#if play}
-      {#if play.expected !== null}
-        <span class="expected numbers">Expect {play.expected.toFixed(1)}</span>
+      {#if play.advice}
+        <span class="expected numbers">Expect {play.advice.expected.toFixed(1)}</span>
       {/if}
       <button
         class={{ icon: true, on: settings.odds }}

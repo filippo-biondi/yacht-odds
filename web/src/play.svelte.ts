@@ -33,8 +33,9 @@ export class Play {
   /** The game as it shows, which everything below follows: a roll changes it once the dice land.
    * Svelte can't see the engine's game change, so each change sets this anew. */
   #shown: { game: Game; state: GameState } = $state.raw()!;
-  /** The dice of a roll under way, until they land. */
-  #inTheAir: Dice | null = $state(null);
+  /** The dice of a roll under way, until they land: for the dice to show, as nothing else changes
+   * before then. */
+  inTheAir: Dice | null = $state(null);
   /** Which dice are held for the next roll, by their place. */
   held: Held = $state([...NONE_HELD]);
   /** The box picked to score the dice in, waiting to be confirmed. */
@@ -60,7 +61,7 @@ export class Play {
     this.isPersonsTurn && this.rollsLeft > 0 ? this.#shown.game.boxOdds([...this.held]) : [],
   );
   /** Perfect play's advice for the person to move, holding the dice they hold: none on a bot's
-   * turn, or with the hints off. While the dice roll it's still the last ones'. */
+   * turn, or with the hints off. */
   readonly #analysis: Advice | null = $derived.by(() =>
     settings.hints !== 'off' && this.isPersonsTurn
       ? this.#shown.game.advice([...this.held], this.#values)
@@ -68,8 +69,6 @@ export class Play {
   );
   /** The advice to show before the person chooses. */
   readonly advice = $derived(settings.hints === 'live' ? this.#analysis : null);
-  /** The final score expected, playing perfectly from here. */
-  readonly expected = $derived(this.#analysis?.expected ?? null);
   /** What the person is about to do with the dice, against the best move: none without dice on the
    * table or advice to go by. */
   readonly #choice: Choice | null = $derived.by(() => {
@@ -90,10 +89,8 @@ export class Play {
   readonly choice = $derived(settings.hints === 'live' ? this.#choice : null);
   /** The last choice made, until the next one is begun. */
   #lastChoice: Choice | null = $state(null);
-  /** The choice to tell the person about after it, once the dice land. */
-  readonly feedback = $derived(
-    settings.hints === 'after' && !this.rolling ? this.#lastChoice : null,
-  );
+  /** The choice to tell the person about after it. */
+  readonly feedback = $derived(settings.hints === 'after' ? this.#lastChoice : null);
 
   constructor(players: Player[], values: Values) {
     this.#game = new Game(players);
@@ -110,14 +107,14 @@ export class Play {
     return this.state.players[this.state.current];
   }
 
-  /** The dice on the table, or rolling onto it: none before the turn's first roll. */
+  /** The dice on the table: none before the turn's first roll. */
   get dice(): Dice | null {
-    return this.#inTheAir ?? diceOf(this.state);
+    return diceOf(this.state);
   }
 
   /** Whether the dice are rolling: nothing can be done with them until they land. */
   get rolling(): boolean {
-    return this.#inTheAir !== null;
+    return this.inTheAir !== null;
   }
 
   /** The player whose card is shown: the one picked, or whoever is playing. */
@@ -148,11 +145,12 @@ export class Play {
   }
 
   /** Rolls the dice that aren't held. */
-  roll() {
+  async roll() {
     if (this.canMove) {
       this.selected = null;
-      this.#lastChoice = this.#choice;
-      this.#roll();
+      const choice = this.#choice;
+      await this.#roll();
+      this.#lastChoice = choice;
     }
   }
 
@@ -208,9 +206,9 @@ export class Play {
     this.#move(() => this.#game.roll([...this.held]));
     // Without motion there's no roll to see
     if (!this.error && !prefersReducedMotion.current) {
-      this.#inTheAir = diceOf(this.#game.state());
+      this.inTheAir = diceOf(this.#game.state());
       await pause(ROLL_MS);
-      this.#inTheAir = null;
+      this.inTheAir = null;
     }
     this.#update();
   }
