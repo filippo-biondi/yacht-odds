@@ -75,6 +75,24 @@ test('each Yacht after the first adds 100 beside its 50', async ({ page }) => {
 test.describe('with motion', () => {
   test.use({ contextOptions: { reducedMotion: 'no-preference' } });
 
+  test('nothing but the dice and a dot changes while they roll', async ({ page }) => {
+    // Everything the page says, but for the dice and their dots
+    const words = () => page.locator('main, header').allInnerTexts();
+    await startGame(page, 1);
+    for (const faces of [
+      [6, 6, 6, 6, 1],
+      [1, 2, 3, 4, 5],
+    ]) {
+      await rigDice(page, ...faces);
+      const before = await words();
+      await mainButton(page).click();
+      await expect(page.locator('.rolling')).toHaveCount(5);
+      expect(await words()).toEqual(before);
+      await page.clock.runFor(1000);
+      expect(await words()).not.toEqual(before);
+    }
+  });
+
   test('a dot goes out as soon as the dice are thrown', async ({ page }) => {
     const left = page.locator('.dot.left');
     await startGame(page, 1);
@@ -171,6 +189,7 @@ test('feedback tells how good each choice was, once made', async ({ page }) => {
   const hint = page.locator('.hint');
   await startGame(page, 2);
   await chooseHints(page, 'Feedback');
+  await expect(page.getByText(/^Expect/)).toHaveCount(0);
   await rigDice(page, 6, 6, 6, 6, 1);
   await mainButton(page).click();
   // Nothing gives the best move away before the choice

@@ -4,9 +4,11 @@
 
   let { play }: { play: Play } = $props();
 
+  const dice = $derived(play.inTheAir ?? play.dice);
+
   /** The dice perfect play holds, by their place: none when it has no roll to make. */
   const best = $derived(
-    play.canMove && play.advice && 'roll' in play.advice.best ? play.advice.best.roll.held : null,
+    play.advice && 'roll' in play.advice.best ? play.advice.best.roll.held : null,
   );
 
   /** What the help says to do with a die: hold it, or let it go. */
@@ -17,8 +19,8 @@
 </script>
 
 <div class="dice" style="--player: var(--p{play.state.current})">
-  {#if play.dice}
-    {#each play.dice as face, place (place)}
+  {#if dice}
+    {#each dice as face, place (place)}
       <button
         class="die"
         aria-pressed={play.held[place]}
