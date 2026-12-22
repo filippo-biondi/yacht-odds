@@ -2,7 +2,9 @@
   import { flip } from 'svelte/animate';
   import { prefersReducedMotion } from 'svelte/motion';
   import { BOX_NAMES, LOWER, SHORT_NAMES, UPPER } from './boxes';
-  import type { Category } from './engine';
+  import type { BoxChance, Category } from './engine';
+  import { odds } from './help.svelte';
+  import Odds from './Odds.svelte';
   import type { Play } from './play.svelte';
 
   let { play }: { play: Play } = $props();
@@ -13,8 +15,13 @@
   const SHOWN_PX = 40;
   const SCORE_PX = 24;
 
-  /** The width of a column of boxes, measured by the browser. */
+  /** The height a box needs for its odds in figures, under its name, with the gap to the next. */
+  const TALL_PX = 62;
+
+  /** The size of a column of boxes, seven of them, measured by the browser. */
   let width = $state(0);
+  let height = $state(0);
+  const tall = $derived(height / 7 >= TALL_PX);
 
   const card = $derived(play.state.players[play.shown].card);
   const totals = $derived(play.totals[play.shown]);
@@ -38,6 +45,18 @@
     return live ? play.choices[category] : undefined;
   }
 
+  /** A box's odds, on the card being played: but for Chance, which is always sure. */
+  function oddsOf(category: Category): BoxChance | undefined {
+    if (!odds.on || !live || category === 'chance') return undefined;
+    return play.odds.find((chance) => chance.category === category);
+  }
+
+  /** Odds in figures, as "27%", or "3+ · 27%" for three of an upper box's face or more. */
+  function inFigures({ chanceHolding, atLeast }: BoxChance): string {
+    const percent = `${Math.round((chanceHolding.ways / chanceHolding.outOf) * 100)}%`;
+    return atLeast === null ? percent : `${atLeast}+ · ${percent}`;
+  }
+
   /** What a player's column says in a box: their score, or the points on offer to them. */
   function pointsOf(place: number, category: Category): number | undefined {
     const score = play.state.players[place].card.scores[category];
@@ -58,6 +77,7 @@
 {/snippet}
 
 {#snippet cell(category: Category)}
+  {const chance = $derived(oddsOf(category))}
   <button
     class={{
       cell: true,
@@ -74,6 +94,7 @@
     <span class="name">
       <span class="long">{BOX_NAMES[category]}</span>
       <span class="short">{SHORT_NAMES[category]}</span>
+      {#if chance && tall}<span class="odds numbers">{inFigures(chance)}</span>{/if}
     </span>
     {#if category === 'yacht' && totals.yachtBonus > 0}
       <span class="yacht-bonus numbers">+{totals.yachtBonus}</span>
@@ -82,11 +103,12 @@
     {#if best === category && play.selected !== category}
       <span class="tag">score</span>
     {/if}
+    {#if chance}<Odds odds={chance} />{/if}
   </button>
 {/snippet}
 
 <section class="card" style="--player: var(--p{play.shown})">
-  <div class="column" bind:clientWidth={width}>
+  <div class="column" bind:clientWidth={width} bind:clientHeight={height}>
     {#each UPPER as category (category)}
       {@render cell(category)}
     {/each}
@@ -121,6 +143,9 @@
   .cell {
     position: relative;
     display: flex;
+    /* The odds' bar goes under the rest, the space shared evenly around the two */
+    flex-wrap: wrap;
+    align-content: space-evenly;
     align-items: center;
     min-width: 0;
     padding: 0 clamp(0.5rem, 1.2vmin, 0.9rem) 0 clamp(0.75rem, 1.6vmin, 1.25rem);
@@ -194,6 +219,12 @@
       display: inline;
     }
   }
+  .odds {
+    display: block;
+    font-size: var(--text-tiny);
+    font-weight: 600;
+    color: var(--player);
+  }
   /* The bonuses of the Yachts after the first, beside its 50 */
   .yacht-bonus {
     font-size: var(--text-tiny);
@@ -205,6 +236,7 @@
   .score {
     flex: none;
     width: 1.5rem;
+    line-height: 1;
     text-align: center;
     font-size: var(--text-tiny);
     font-weight: 600;

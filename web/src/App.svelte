@@ -1,8 +1,9 @@
 <script lang="ts">
   import Lightbulb from '@lucide/svelte/icons/lightbulb';
   import LightbulbOff from '@lucide/svelte/icons/lightbulb-off';
+  import Percent from '@lucide/svelte/icons/percent';
   import { load, newPlayer, type Bot } from './engine';
-  import { help } from './help.svelte';
+  import { help, odds } from './help.svelte';
   import { Play } from './play.svelte';
   import Setup from './Setup.svelte';
   import Table from './Table.svelte';
@@ -31,7 +32,10 @@
       {#if play.advice}
         <span class="expected numbers">Expect {play.advice.expected.toFixed(1)}</span>
       {/if}
-      <button class="help" aria-label="Help" aria-pressed={help.on} onclick={help.toggle}>
+      <button class="switch" aria-label="Odds" aria-pressed={odds.on} onclick={odds.toggle}>
+        <Percent size="1.4rem" />
+      </button>
+      <button class="switch" aria-label="Help" aria-pressed={help.on} onclick={help.toggle}>
         {#if help.on}<Lightbulb size="1.4rem" />{:else}<LightbulbOff size="1.4rem" />{/if}
       </button>
     {/if}
@@ -66,7 +70,7 @@
   }
   @media (min-width: 860px), (orientation: landscape) and (min-width: 560px) {
     .app {
-      max-width: 84rem;
+      max-width: 96rem;
     }
   }
   header {
@@ -89,13 +93,13 @@
     font-size: var(--text-small);
     color: var(--muted);
   }
-  .help {
+  .switch {
     display: flex;
     padding: 0.3rem;
     background: none;
     color: var(--faint);
   }
-  .help[aria-pressed='true'] {
+  .switch[aria-pressed='true'] {
     color: var(--gold);
   }
   /* All the height left, for the game to fill or to sit in the middle of */

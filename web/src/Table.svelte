@@ -15,6 +15,9 @@
   const winners = $derived(play.winners.map((place) => play.state.players[place]));
   const allHeld = $derived(play.held.every((held) => held));
 
+  /** The rolls left as the dots show them: one less as soon as the dice are thrown. */
+  const dots = $derived(play.rolling ? play.rollsLeft - 1 : play.rollsLeft);
+
   /** What perfect play would do, and what the box selected or the dice held cost against it: none
    * with the help off. */
   const tip = $derived.by(() => {
@@ -98,9 +101,9 @@
                 Roll<span class="long">&nbsp;again</span>
               {/if}
             </span>
-            <span class="dots" aria-label="{play.rollsLeft} rolls left">
+            <span class="dots" aria-label="{dots} rolls left">
               {#each [0, 1, 2] as roll (roll)}
-                <span class={{ dot: true, left: roll < play.rollsLeft }}></span>
+                <span class={{ dot: true, left: roll < dots }}></span>
               {/each}
             </span>
           </button>
@@ -144,7 +147,7 @@
       grid-template-areas: 'card scoreboard' 'card tray';
       column-gap: clamp(2rem, 4vw, 4.5rem);
       row-gap: var(--gap);
-      height: min(100%, 44rem);
+      height: min(100%, 50rem);
       /* In the middle of the height to spare */
       align-self: center;
     }

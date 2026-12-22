@@ -31,7 +31,7 @@
           {face}
           held={play.held[place]}
           advice={adviceFor(place)}
-          rolling={play.rolling && !play.state.lastHeld[place]}
+          rolling={play.rolling && !play.held[place]}
         />
         {#if adviceFor(place)}
           <span class={{ tag: true, drop: adviceFor(place) === 'drop' }}>{adviceFor(place)}</span>

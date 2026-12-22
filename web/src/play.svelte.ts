@@ -5,6 +5,7 @@ import { prefersReducedMotion } from 'svelte/motion';
 import {
   Game,
   type Advice,
+  type BoxChance,
   type Category,
   type Dice,
   type GameState,
@@ -28,46 +29,64 @@ export class Play {
   readonly #game: Game;
   readonly #values: Values;
 
-  /** What the game is at. */
-  state: GameState = $state()!;
-  /** Each player's card's sums, in their order at the table. */
-  totals: Totals[] = $state([]);
-  /** Each box the dice on the table may go in, with its points. */
-  choices: Partial<Record<Category, number>> = $state({});
+  /** The game as it shows, which everything below follows: a roll changes it once the dice land.
+   * Svelte can't see the engine's game change, so each change sets this anew. */
+  #shown: { game: Game; state: GameState } = $state.raw()!;
+  /** The dice of a roll under way, until they land. */
+  #inTheAir: Dice | null = $state(null);
   /** Which dice are held for the next roll, by their place. */
   held: Held = $state([...NONE_HELD]);
-  /** Whether the dice are still rolling: nothing can be done with them until they land. */
-  rolling = $state(false);
   /** The box picked to score the dice in, waiting to be confirmed. */
   selected: Category | null = $state(null);
   /** The player whose card is shown, picked on the scoreboard: none for whoever is playing. */
   picked: number | null = $state(null);
   /** Why the last move was refused, if it was. */
   error = $state('');
-  /** Whether every card is full. */
-  isOver = $state(false);
-  /** The players with the highest total, by their place, once the game is over. */
-  winners: number[] = $state([]);
 
+  /** Each player's card's sums, in their order at the table. */
+  readonly totals: Totals[] = $derived.by(() => this.#shown.game.totals());
+  /** Each box the dice on the table may go in, with its points. */
+  readonly choices = $derived.by(() => this.#shown.game.choices());
+  /** Whether every card is full. */
+  readonly isOver = $derived.by(() => this.#shown.game.isOver());
+  /** The players with the highest total, by their place, once the game is over. */
+  readonly winners: number[] = $derived.by(() =>
+    this.isOver ? Array.from(this.#shown.game.winners()) : [],
+  );
+  /** How likely each open box is this turn, holding the dice held: none on a bot's turn, or with no
+   * roll left. */
+  readonly odds: BoxChance[] = $derived.by(() =>
+    this.isPersonsTurn && this.rollsLeft > 0 ? this.#shown.game.boxOdds([...this.held]) : [],
+  );
   /** Perfect play's advice for the person to move, holding the dice they hold: none on a bot's
    * turn, while the dice roll, or with the help off. */
   readonly advice: Advice | null = $derived.by(() =>
-    help.on && this.canMove ? this.#game.advice([...this.held], this.#values) : null,
+    help.on && this.canMove ? this.#shown.game.advice([...this.held], this.#values) : null,
   );
 
   constructor(players: Player[], values: Values) {
     this.#game = new Game(players);
     this.#values = values;
-    this.#refresh();
+    this.#update();
+  }
+
+  /** What the game is at. */
+  get state(): GameState {
+    return this.#shown.state;
   }
 
   get current(): Player {
     return this.state.players[this.state.current];
   }
 
-  /** The dice on the table: none before the turn's first roll. */
+  /** The dice on the table, or rolling onto it: none before the turn's first roll. */
   get dice(): Dice | null {
-    return this.state.turn === 'start' ? null : this.state.turn.rolled.dice;
+    return this.#inTheAir ?? diceOf(this.state);
+  }
+
+  /** Whether the dice are rolling: nothing can be done with them until they land. */
+  get rolling(): boolean {
+    return this.#inTheAir !== null;
   }
 
   /** The player whose card is shown: the one picked, or whoever is playing. */
@@ -100,7 +119,7 @@ export class Play {
   roll() {
     if (this.canMove) {
       this.selected = null;
-      this.#roll(this.held);
+      this.#roll();
     }
   }
 
@@ -120,13 +139,10 @@ export class Play {
 
   /** Scores the dice in the box picked, and passes the turn on. */
   score() {
-    if (this.selected === null) {
-      return;
+    if (this.selected !== null) {
+      this.#score(this.selected);
+      this.selected = null;
     }
-    const category = this.selected;
-    this.selected = null;
-    this.#move(() => this.#game.score(category));
-    this.held = [...NONE_HELD];
   }
 
   /** Plays the bots' turns, a move at a time, until a person's turn or the game's end: showing
@@ -137,13 +153,12 @@ export class Play {
       const next = this.#game.botMove(this.#values);
       if ('roll' in next) {
         if (this.dice) {
-          this.held = [...next.roll.held];
+          this.held = next.roll.held;
           await pause(BOT_PAUSE_MS);
         }
-        await this.#roll(next.roll.held);
+        await this.#roll();
       } else {
-        this.#move(() => this.#game.score(next.score));
-        this.held = [...NONE_HELD];
+        this.#score(next.score);
       }
     }
   }
@@ -153,19 +168,32 @@ export class Play {
     this.#game.free();
   }
 
-  /** Rolls the dice, and waits for them to land: only then the boxes offer their points, in place
-   * of the last dice's. */
-  async #roll(held: Held) {
+  /** Rolls the dice not held, and shows the game once they land. */
+  async #roll() {
+    this.#move(() => this.#game.roll([...this.held]));
     // Without motion there's no roll to see
-    this.rolling = !prefersReducedMotion.current;
-    this.#move(() => this.#game.roll(held));
-    if (this.rolling && !this.error) {
+    if (!this.error && !prefersReducedMotion.current) {
+      this.#inTheAir = diceOf(this.#game.state());
       await pause(ROLL_MS);
+      this.#inTheAir = null;
     }
-    this.rolling = false;
-    this.choices = this.#game.choices();
+    this.#update();
   }
 
+  /** Scores the dice in a box, and shows the next turn: its player's card, and no die held. */
+  #score(category: Category) {
+    this.#move(() => this.#game.score(category));
+    this.#update();
+    this.picked = null;
+    this.held = [...NONE_HELD];
+  }
+
+  /** Shows the game as it is now. */
+  #update() {
+    this.#shown = { game: this.#game, state: this.#game.state() };
+  }
+
+  /** Makes a move, keeping why if it's refused. */
   #move(move: () => void) {
     try {
       move();
@@ -173,23 +201,12 @@ export class Play {
     } catch (refused) {
       this.error = String(refused);
     }
-    this.#refresh();
   }
+}
 
-  #refresh() {
-    const state = this.#game.state();
-    // A new turn shows its player's card
-    if (this.state && this.state.current !== state.current) {
-      this.picked = null;
-    }
-    this.state = state;
-    this.totals = this.#game.totals();
-    if (!this.rolling) {
-      this.choices = this.#game.choices();
-    }
-    this.isOver = this.#game.isOver();
-    this.winners = this.isOver ? Array.from(this.#game.winners()) : [];
-  }
+/** The dice of the turn at hand: none before its first roll. */
+function diceOf(state: GameState): Dice | null {
+  return state.turn === 'start' ? null : state.turn.rolled.dice;
 }
 
 function pause(ms: number): Promise<void> {

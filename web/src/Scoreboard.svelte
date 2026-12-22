@@ -146,6 +146,7 @@
   }
   .name {
     font-weight: 600;
+    font-size: var(--text-normal);
     color: var(--player);
   }
   /* A dot for whoever is playing, whichever card is shown */
@@ -181,6 +182,9 @@
   @container plaque (max-width: 11rem) {
     .note {
       display: none;
+    }
+    .name {
+      font-size: 1rem;
     }
   }
   /* Too narrow for the name beside the total: the name above it */

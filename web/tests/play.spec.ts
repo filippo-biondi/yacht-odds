@@ -75,6 +75,27 @@ test('each Yacht after the first adds 100 beside its 50', async ({ page }) => {
 test.describe('with motion', () => {
   test.use({ contextOptions: { reducedMotion: 'no-preference' } });
 
+  test('a dot goes out as soon as the dice are thrown', async ({ page }) => {
+    const left = page.locator('.dot.left');
+    await startGame(page, 1);
+    await expect(left).toHaveCount(3);
+    await mainButton(page).click();
+    await expect(left).toHaveCount(2);
+    await page.clock.runFor(1000);
+    await expect(left).toHaveCount(2);
+  });
+
+  test('the boxes follow every roll', async ({ page }) => {
+    const chance = page.getByRole('button', { name: /^Chance/ });
+    await startGame(page, 1);
+    for (const face of [1, 2, 3]) {
+      await rigDice(page, face);
+      await mainButton(page).click();
+      await page.clock.runFor(1000);
+      await expect(chance).toHaveAccessibleName(`Chance ${face * 5}`);
+    }
+  });
+
   test('the boxes keep the last points until the dice land', async ({ page }) => {
     const chance = page.getByRole('button', { name: /^Chance/ });
     await startGame(page, 1);
@@ -144,4 +165,27 @@ test('the help stays off once turned off', async ({ page }) => {
   await page.reload();
   await page.getByRole('button', { name: 'Start' }).click();
   await expect(help).toHaveAttribute('aria-pressed', 'false');
+});
+
+test("each open box shows its odds with the dice held, until there's no roll left", async ({
+  page,
+}) => {
+  const yacht = page.getByRole('button', { name: /^Yacht/ });
+  await startGame(page, 1);
+  await rigDice(page, 6, 6, 6, 6, 1);
+  await mainButton(page).click();
+  // Holding none, the odds say less than the tick: the best hold's
+  await expect(yacht.locator('.tick')).toBeVisible();
+
+  for (let six = 0; six < 4; six++) {
+    await page.locator('.die').nth(six).click();
+  }
+  // Two rolls for one more six: 11 in 36
+  await expect(yacht).toHaveAccessibleName(/^Yacht 31% /);
+  await expect(yacht.locator('.tick')).toHaveCount(0);
+
+  await mainButton(page).click();
+  await rigDice(page, 1);
+  await mainButton(page).click();
+  await expect(page.locator('.bar')).toHaveCount(0);
 });
