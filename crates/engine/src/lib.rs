@@ -3,6 +3,7 @@
 
 pub mod advice;
 pub mod analysis;
+pub mod endings;
 mod numbered;
 pub mod odds;
 mod play;

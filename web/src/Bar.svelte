@@ -1,17 +1,12 @@
 <script lang="ts">
-  import type { BoxChance } from './engine';
-
-  let { odds }: { odds: BoxChance } = $props();
-
-  const holding = $derived(odds.chanceHolding.ways / odds.chanceHolding.outOf);
-  const best = $derived(odds.bestChance.ways / odds.bestChance.outOf);
+  let { percent, tick }: { percent: number; tick?: number } = $props();
 </script>
 
-<!-- How likely the box is with the dice held, and a tick at what the best dice to hold for it give -->
+<!-- A bar filled up to a percentage, with a tick at another to hold it against -->
 <span class="bar" aria-hidden="true">
-  <span class="fill" style="width: {holding * 100}%"></span>
-  {#if best > holding}
-    <span class="tick" style="left: {best * 100}%"></span>
+  <span class="fill" style="width: {percent}%"></span>
+  {#if tick !== undefined}
+    <span class="tick" style="left: {tick}%"></span>
   {/if}
 </span>
 

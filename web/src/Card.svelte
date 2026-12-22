@@ -1,11 +1,11 @@
 <script lang="ts">
   import { flip } from 'svelte/animate';
   import { prefersReducedMotion } from 'svelte/motion';
-  import { aimFor } from './advice';
+  import { aimFor, percentage } from './advice';
+  import Bar from './Bar.svelte';
   import { BOX_NAMES, LOWER, SHORT_NAMES, UPPER } from './boxes';
   import type { BoxChance, Category } from './engine';
   import { settings } from './settings.svelte';
-  import Odds from './Odds.svelte';
   import type { Play } from './play.svelte';
 
   let { play }: { play: Play } = $props();
@@ -65,9 +65,14 @@
 
   /** Odds in figures, as "27%", or "3+ · 27%" for three of an upper box's face or more. */
   function inFigures({ chanceHolding, atLeast }: BoxChance): string {
-    const percent = `${Math.round((chanceHolding.ways / chanceHolding.outOf) * 100)}%`;
+    const percent = `${Math.round(percentage(chanceHolding))}%`;
     return atLeast === null ? percent : `${atLeast}+ · ${percent}`;
   }
+
+  /** The chance of the upper bonus, on the card being played, until it's won. */
+  const bonus = $derived(
+    settings.odds && live && totals.upperBonus === 0 ? play.bonusChance : null,
+  );
 
   /** What a player's column says in a box: their score, or the points on offer to them. */
   function pointsOf(place: number, category: Category): number | undefined {
@@ -86,6 +91,11 @@
       {pointsOf(place) ?? ''}
     </span>
   {/each}
+{/snippet}
+
+<!-- The odds with the dice held, and a tick at better ones -->
+{#snippet odds(holding: number, better: number)}
+  <Bar percent={holding} tick={better > holding ? better : undefined} />
 {/snippet}
 
 {#snippet cell(category: Category)}
@@ -110,7 +120,7 @@
       <span class="long">{BOX_NAMES[category]}</span>
       <span class="short">{SHORT_NAMES[category]}</span>
     </span>
-    {#if chance && tall}<span class="odds numbers">{inFigures(chance)}</span>{/if}
+    {#if chance && tall}<span class="figures numbers">{inFigures(chance)}</span>{/if}
     <span class="points">
       {#if category === 'yacht' && totals.yachtBonus > 0}
         <span class="yacht-bonus numbers">+{totals.yachtBonus}</span>
@@ -122,10 +132,13 @@
     {:else if tall && aim !== undefined}
       <span class="tag numbers">
         {#if tagHasWord}aim{/if}
-        {Math.round(aim * 100)}%
+        {Math.round(aim)}%
       </span>
     {/if}
-    {#if chance}<Odds odds={chance} />{/if}
+    {#if chance}
+      <!-- With a tick at what the best dice to hold for it give -->
+      {@render odds(percentage(chance.chanceHolding), percentage(chance.bestChance))}
+    {/if}
   </button>
 {/snippet}
 
@@ -137,9 +150,16 @@
     <!-- Once won, the bonus is a score as the others -->
     <div class={{ cell: true, bonus: totals.upperBonus === 0, scored: totals.upperBonus > 0 }}>
       <span class="name">Bonus <small class="numbers">{totals.upper}/63</small></span>
+      {#if bonus && tall}
+        <span class="figures numbers">{Math.round(bonus.holding * 100)}%</span>
+      {/if}
       <span class="points">
         {@render scores((place) => play.totals[place].upperBonus || undefined)}
       </span>
+      {#if bonus}
+        <!-- With a tick at what playing perfectly gives -->
+        {@render odds(bonus.holding * 100, bonus.perfect * 100)}
+      {/if}
     </div>
   </div>
   <div class="column">
@@ -211,7 +231,7 @@
   }
   /* Tinted as strongly as it's likely */
   .aim:not(.selected) {
-    background: color-mix(in srgb, var(--aim) calc(var(--aim-chance) * 45%), var(--raised));
+    background: color-mix(in srgb, var(--aim) calc(var(--aim-chance) * 0.45%), var(--raised));
   }
   .aim .tag {
     background: var(--aim);
@@ -255,10 +275,10 @@
   }
   /* Closer than their lines are, by the empty part above their letters, so that the space shows
      even */
-  .name:has(+ .odds) {
+  .name:has(+ .figures) {
     margin-top: -0.3em;
   }
-  .odds {
+  .figures {
     grid-row: 2;
     margin-top: -0.3em;
     line-height: 1;
@@ -266,17 +286,17 @@
     font-weight: 600;
     color: var(--player);
   }
-  /* Beside the name, or in the middle of the box when the odds are in it too */
+  /* Beside the name, or in the middle of the box when it has figures too */
   .points {
     grid-column: 2;
     grid-row: 1;
     display: flex;
     align-items: center;
   }
-  .odds + .points {
+  .figures + .points {
     grid-row: 1 / span 3;
   }
-  .odds ~ :global(.bar) {
+  .figures ~ :global(.bar) {
     grid-row: 3;
   }
   /* The bonuses of the Yachts after the first, beside its 50 */

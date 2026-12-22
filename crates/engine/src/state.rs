@@ -56,10 +56,33 @@ impl State {
         }
     }
 
+    /// Whether the upper bonus is won.
+    pub fn bonus_won(self) -> bool {
+        self.upper == UPPER_BONUS_THRESHOLD
+    }
+
+    /// Whether the upper bonus is won, or can still be, with five of the face of each upper box open.
+    pub fn bonus_in_reach(self) -> bool {
+        let open = Face::ALL
+            .into_iter()
+            .filter(|&face| self.is_open(Category::Upper(face)));
+        let most: u16 = open.map(|face| 5 * face.value()).sum();
+        self.upper + most >= UPPER_BONUS_THRESHOLD
+    }
+
     /// The state's number, from 0 to [`State::COUNT`] - 1, each its own.
     pub fn number(self) -> usize {
         (usize::from(self.filled.0) * 64 + usize::from(self.upper)) * 2
             + usize::from(self.yacht_scored)
+    }
+
+    /// The state of a number.
+    pub(crate) fn numbered(number: usize) -> State {
+        State {
+            filled: Boxes((number / (64 * 2)) as u16),
+            upper: (number / 2 % 64) as u16,
+            yacht_scored: number % 2 == 1,
+        }
     }
 
     /// The state scoring the dice in a box leads to, one they may go in, and the points it adds to
@@ -113,6 +136,18 @@ impl State {
         }
         layers
     }
+}
+
+/// Solves some states, none of which needs another's result, on all cores: the results in the
+/// states' order.
+pub(crate) fn solve_each<T: Send>(states: &[State], solve: impl Fn(State) -> T + Sync) -> Vec<T> {
+    #[cfg(feature = "parallel")]
+    {
+        use rayon::prelude::*;
+        states.par_iter().map(|&state| solve(state)).collect()
+    }
+    #[cfg(not(feature = "parallel"))]
+    states.iter().map(|&state| solve(state)).collect()
 }
 
 impl Rules for State {

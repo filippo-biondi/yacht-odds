@@ -1,7 +1,7 @@
 //! A game, as the app plays it: its moves, and what it's at, to show and to save, typed as the
 //! game's and the engine's own types.
 
-use engine::advice::{Advice, advice, box_odds};
+use engine::advice::{Advice, BonusChance, advice, bonus_chance, box_odds};
 use engine::odds::BoxChance;
 use engine::review::{TurnReview, review};
 use game::{Bot, Category, Face, Game, GameState, Held, Move, Player, Totals};
@@ -121,6 +121,17 @@ impl WebGame {
         #[wasm_bindgen(unchecked_param_type = "Held")] held: JsValue,
     ) -> Result<Vec<Ts<BoxChance>>, JsError> {
         each(&box_odds(&self.game, dice_held(held)?))
+    }
+
+    /// The chance of the upper bonus for whoever is playing, holding these dice by their place.
+    #[wasm_bindgen(js_name = bonusChance)]
+    pub fn bonus_chance(
+        &self,
+        #[wasm_bindgen(unchecked_param_type = "Held")] held: JsValue,
+        values: &Values,
+    ) -> Result<Ts<BonusChance>, JsError> {
+        let chance = bonus_chance(&self.game, dice_held(held)?, values)?;
+        Ok(chance.into_ts()?)
     }
 
     /// Each turn so far gone over, in order, the one in play last as far as it went, by perfect

@@ -1,7 +1,7 @@
 // Perfect play's advice in words.
 
 import { SHORT_NAMES } from './boxes';
-import type { Advice, Category, Dice, Move } from './engine';
+import type { Advice, Category, Chance, Dice, Move } from './engine';
 
 /** What a player is about to do with the dice, or did, against the best move. */
 export interface Choice {
@@ -40,12 +40,17 @@ export function feedbackOn(choice: Choice): string {
   return choice.kind === 'score' ? 'That was the best box' : 'That was the best hold';
 }
 
-/** The least chance of ending the turn in a box that makes it one to aim for. */
-const LEAST_AIM = 0.1;
+/** A chance as a percentage, from 0 to 100. */
+export function percentage({ ways, outOf }: Chance): number {
+  return (ways / outOf) * 100;
+}
 
-/** The chance that perfect play ends the turn in a box, for the boxes to aim for. */
+/** The least chance, in percent, of ending the turn in a box that makes it one to aim for. */
+const LEAST_AIM = 10;
+
+/** The chance, in percent, that perfect play ends the turn in a box, for the boxes to aim for. */
 export function aimFor(category: Category, aims: Advice['aims']): number | undefined {
   const aim = aims[category];
-  const chance = aim ? aim.ways / aim.outOf : 0;
+  const chance = aim ? percentage(aim) : 0;
   return chance >= LEAST_AIM ? chance : undefined;
 }

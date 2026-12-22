@@ -1,10 +1,12 @@
-//! The hands and the holds by number, and tables of one thing for each, which only the right kind
+//! The hands, the holds and the states by number, and tables of one thing for each, which only the right kind
 //! of number reads: a hold's number can't stand for a hand's.
 
 use std::ops::{Index, IndexMut};
 
 use game::Face;
 use serde::{Deserialize, Serialize};
+
+use crate::state::State;
 
 /// How many hands there are: the sets of five faces, in no order.
 pub const HANDS: usize = 252;
@@ -19,7 +21,7 @@ pub trait Number: Copy {
     const COUNT: usize;
 
     /// An array of one thing for each, `[T; COUNT]`: Rust can't yet make it from `COUNT` in
-    /// generic code, so each kind of number names its own.
+    /// generic code, so each kind of number names its own. Or on the heap, where there are many.
     type Array<T>: AsRef<[T]> + AsMut<[T]>;
 
     /// The array of what a function gives for each place, from 0.
@@ -64,6 +66,24 @@ impl Number for HandIndex {
     }
 }
 
+impl Number for State {
+    const COUNT: usize = State::COUNT;
+    // A million things are too many for the stack
+    type Array<T> = Box<[T]>;
+
+    fn array<T>(thing: impl FnMut(usize) -> T) -> Box<[T]> {
+        (0..State::COUNT).map(thing).collect()
+    }
+
+    fn at(place: usize) -> State {
+        State::numbered(place)
+    }
+
+    fn place(self) -> usize {
+        self.number()
+    }
+}
+
 impl HoldIndex {
     /// Holding no dice, to roll all five: the first hold, as smaller holds come first.
     pub const NOTHING: HoldIndex = HoldIndex(0);
@@ -96,6 +116,9 @@ pub type ByHand<T> = Table<HandIndex, T>;
 
 /// One thing for each hold, by the hold's number.
 pub type ByHold<T> = Table<HoldIndex, T>;
+
+/// One thing for each state, by the state's number.
+pub type ByState<T> = Table<State, T>;
 
 impl<N: Number, T> Table<N, T> {
     /// The table of these things, in their numbers' order.

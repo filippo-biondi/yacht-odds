@@ -232,7 +232,7 @@ test("each open box shows its odds with the dice held, until there's no roll lef
   await mainButton(page).click();
   await rigDice(page, 1);
   await mainButton(page).click();
-  await expect(page.locator('.bar')).toHaveCount(0);
+  await expect(page.locator('button .bar')).toHaveCount(0);
 });
 
 test('after the last roll, only a box selected has a cost', async ({ page }) => {
@@ -273,4 +273,24 @@ test('a box selected keeps its color under the mouse', async ({ page }) => {
   const open = await color();
   await box.click();
   expect(await color()).not.toEqual(open);
+});
+
+test('the bonus box shows its chance until it is won', async ({ page }) => {
+  const bonus = page.locator('.cell').filter({ hasText: 'Bonus' });
+  await startGame(page, 1);
+  await expect(bonus).toContainText('25%');
+  for (const [name, face] of [
+    [/^Fours/, 4],
+    [/^Fives/, 5],
+    [/^Sixes/, 6],
+  ] as const) {
+    await expect(bonus.locator('.bar')).toBeVisible();
+    await rigDice(page, face);
+    await mainButton(page).click();
+    await page.getByRole('button', { name }).click();
+    await mainButton(page).click();
+  }
+  await expect(bonus).toContainText('75/63');
+  await expect(bonus.locator('.points')).toHaveText('35');
+  await expect(bonus.locator('.figures, .bar')).toHaveCount(0);
 });

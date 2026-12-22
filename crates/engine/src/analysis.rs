@@ -6,7 +6,8 @@ use std::collections::BTreeMap;
 use game::{Category, Dice, Held, Move, Rules, TurnState};
 use serde::Serialize;
 
-use crate::numbered::{ByHand, HandIndex, HoldIndex};
+use crate::endings::Endings;
+use crate::numbered::{HandIndex, HoldIndex};
 use crate::odds::Chance;
 use crate::rolls::ROLLS;
 use crate::solver::{StateValues, Turn};
@@ -15,14 +16,6 @@ use crate::state::State;
 pub struct Analysis<'a> {
     values: &'a StateValues,
     turn: Turn,
-}
-
-/// Where perfect play ends the turn: for each hand, the ways it ends with it and the box it scores
-/// it in, all out of the same ways the dice can fall.
-pub struct Endings {
-    ways: ByHand<u64>,
-    categories: ByHand<Category>,
-    out_of: u64,
 }
 
 /// How lucky a roll or a turn was: how many points of final score expected it gained or lost, and
@@ -184,58 +177,35 @@ impl<'a> Analysis<'a> {
         luck_among(points, others, endings.out_of)
     }
 
+    /// Where perfect play ends the turn from where it is.
+    pub fn endings(&self, state: &TurnState) -> Endings {
+        self.turn.endings(state)
+    }
+
+    /// The chance of the upper bonus from where the turn is, playing perfectly.
+    pub fn bonus_chance(&self, state: &TurnState) -> f64 {
+        match state {
+            TurnState::Start => self.values.bonus_chance(self.turn.state()),
+            TurnState::Rolled { .. } => self.turn.endings(state).bonus_chance(self.values),
+        }
+    }
+
+    /// The chance of the upper bonus rolling with these dice held, by their place, and playing
+    /// perfectly after it.
+    pub fn bonus_chance_holding(&self, state: &TurnState, held: Held) -> f64 {
+        match state {
+            TurnState::Start => self.bonus_chance(state),
+            TurnState::Rolled { .. } => {
+                let endings = self.turn.endings_holding(state, held);
+                endings.bonus_chance(self.values)
+            }
+        }
+    }
+
     /// The boxes perfect play may end the turn in from where it is, each with its chance, whatever
     /// the dice and points.
     pub fn aims(&self, state: &TurnState) -> BTreeMap<Category, Chance> {
         self.endings(state).aims()
-    }
-
-    /// Where perfect play ends the turn from where it is, out of the 6^(5r) ways the dice of the r
-    /// rolls to come can fall.
-    pub fn endings(&self, state: &TurnState) -> Endings {
-        let mut hands: ByHand<u64> = ByHand::filled(0);
-        match state {
-            TurnState::Start => {
-                // The turn's first roll, of all five dice, leaves 2
-                for outcome in ROLLS.outcomes(HoldIndex::NOTHING) {
-                    hands[outcome.hand_index] = u64::from(outcome.ways);
-                }
-                self.endings_from(hands, 2)
-            }
-            TurnState::Rolled { dice, rolls_left } => {
-                hands[HandIndex::from(dice)] = 1;
-                self.endings_from(hands, *rolls_left)
-            }
-        }
-    }
-
-    /// Where perfect play ends the turn from some hands, by the ways each comes about, with these
-    /// rolls left.
-    fn endings_from(&self, mut hands: ByHand<u64>, rolls_left: usize) -> Endings {
-        // The ways the turn ends with each hand
-        let mut ended: ByHand<u64> = ByHand::filled(0);
-        for rolls in (0..=rolls_left).rev() {
-            let mut rolled: ByHand<u64> = ByHand::filled(0);
-            let in_play = hands.numbered().filter(|&(_, &ways)| ways > 0);
-            for (hand_index, &ways) in in_play {
-                if self.turn.should_stop(rolls, hand_index) {
-                    // In each of the ways the rolls it skips could fall
-                    ended[hand_index] += ways * 6u64.pow(5 * rolls as u32);
-                } else {
-                    let hold_index = self.turn.best_hold(rolls, hand_index);
-                    for outcome in ROLLS.outcomes(hold_index) {
-                        rolled[outcome.hand_index] += ways * u64::from(outcome.ways);
-                    }
-                }
-            }
-            hands = rolled;
-        }
-        Endings {
-            ways: ended,
-            categories: ByHand::from_fn(|hand_index| self.turn.best_choice(hand_index)),
-            // Every way the dice can fall ends the turn somewhere
-            out_of: ended.iter().sum(),
-        }
     }
 }
 
@@ -262,31 +232,6 @@ fn luck_among(points: f64, others: impl Iterator<Item = (f64, u64)>, out_of: u64
             ways: as_bad,
             out_of,
         },
-    }
-}
-
-impl Endings {
-    /// How likely the turn ends with these dice, in any order.
-    pub fn chance(&self, dice: &Dice) -> Chance {
-        Chance {
-            ways: self.ways[HandIndex::from(dice)],
-            out_of: self.out_of,
-        }
-    }
-
-    /// The boxes the turn can end in, each with its chance, whatever the dice and points.
-    fn aims(&self) -> BTreeMap<Category, Chance> {
-        let mut aims = BTreeMap::new();
-        let ends = self.ways.numbered().filter(|&(_, &ways)| ways > 0);
-        for (hand_index, &ways) in ends {
-            let category = self.categories[hand_index];
-            let no_ways = Chance {
-                ways: 0,
-                out_of: self.out_of,
-            };
-            aims.entry(category).or_insert(no_ways).ways += ways;
-        }
-        aims
     }
 }
 

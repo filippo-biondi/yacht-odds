@@ -3,16 +3,19 @@
 
 import { expect, type Locator, type Page } from '@playwright/test';
 
-/** What `values.bin` weighs: a number of 4 bytes for each state of a card. */
-const VALUES_BYTES = 4 * 2 ** 20;
+/** How many states a card has: `values.bin` has their points, 4 bytes each, then their chances of
+ * the bonus, 2 bytes each. */
+const STATES = 2 ** 20;
 
 /** Longer than any round of bots takes. */
 const ROUND_MS = 120_000;
 
 /** Opens the app and starts a game: the first player a person, the others bots of a kind. */
 export async function startGame(page: Page, players: number, bot = 'Medium bot') {
-  // Values of zero, rather than solving them: the bots play by them, badly, but by the rules
-  await page.route('**/values.bin', (route) => route.fulfill({ body: '\0'.repeat(VALUES_BYTES) }));
+  // No points, rather than solving them: the bots play by them, badly, but by the rules. And the
+  // same chance of the bonus from every state, a quarter: bytes of 0x40, as "@" is
+  const values = '\0'.repeat(STATES * 4) + '@'.repeat(STATES * 2);
+  await page.route('**/values.bin', (route) => route.fulfill({ body: values }));
   await page.clock.install({ time: 0 });
   await page.goto('/');
 

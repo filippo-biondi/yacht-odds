@@ -43,7 +43,8 @@ fn perfect_play_averages_254_5877_points() {
 fn the_values_kept_as_bytes_come_back_the_same() {
     let values = StateValues::solve();
     let bytes = values.to_bytes();
-    assert_eq!(bytes.len(), State::COUNT * 4);
-    assert_eq!(StateValues::from_bytes(&bytes), Some(values));
-    assert_eq!(StateValues::from_bytes(&bytes[1..]), None);
+    assert_eq!(bytes.len(), State::COUNT * 6);
+    let back = StateValues::from_bytes(&bytes).expect("a value for each state");
+    assert!(back.to_bytes() == bytes);
+    assert!(StateValues::from_bytes(&bytes[1..]).is_none());
 }

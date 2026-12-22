@@ -1,5 +1,5 @@
 //! What the app shows of the turn at hand: what perfect play advises, and how likely each open box
-//! is made.
+//! is made, and the upper bonus won.
 
 use std::collections::BTreeMap;
 
@@ -89,4 +89,29 @@ pub fn box_odds(game: &Game, held: Held) -> Vec<BoxChance> {
     let open = Category::all().filter(|&category| card.is_open(category));
     open.map(|category| odds.chance(category, &state, hold))
         .collect()
+}
+
+/// A chance of the upper bonus, from 0 to 1.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "web", derive(tsify::Tsify))]
+pub struct BonusChance {
+    /// Rolling with the dice held now, and playing perfectly after it.
+    pub holding: f64,
+    /// Playing perfectly from here.
+    pub perfect: f64,
+}
+
+/// The chance of the upper bonus for whoever is playing, holding these dice by their place.
+pub fn bonus_chance(game: &Game, held: Held, values: &StateValues) -> Result<BonusChance, Refusal> {
+    // A full card has no turn to win it in
+    if game.is_over() {
+        return Err(Refusal::Over);
+    }
+    let analysis = Analysis::new(values, State::of(&game.current().card));
+    let turn = game.turn();
+    Ok(BonusChance {
+        holding: analysis.bonus_chance_holding(&turn, held),
+        perfect: analysis.bonus_chance(&turn),
+    })
 }

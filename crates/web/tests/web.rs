@@ -114,6 +114,9 @@ fn the_advice_is_where_the_turn_is() {
     } else {
         assert_eq!(Array::from(&field(&roll, "held")).length(), 5);
     }
+    let bonus = game.bonus_chance(plain(NONE_HELD), &values);
+    let bonus = json(&bonus.expect("a chance").js_value());
+    assert_eq!(bonus, r#"{"holding":0,"perfect":0}"#);
     // What the dice score in each box
     let scores = Object::from(game.choices().expect("choices"));
     assert_eq!(Object::keys(&scores).length(), 13);

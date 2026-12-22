@@ -1,46 +1,85 @@
 //! Perfect play: the choices that make the final score highest on average, valued by the points
 //! still to come.
 
-use game::{Category, Dice, Rules};
+use game::{Category, Dice, Rules, TurnState};
 
-use crate::numbered::{ByHand, HandIndex, HoldIndex};
+use crate::numbered::{ByHand, ByState, HandIndex, HoldIndex};
 use crate::play::{BestPlay, all_ways, first_best};
 use crate::rolls::ROLLS;
-use crate::state::State;
+use crate::state::{State, solve_each};
 
-/// For each state, the points still to come on average from the start of its turn, playing
-/// perfectly.
-#[derive(Debug, PartialEq)]
-pub struct StateValues(Vec<f32>);
+/// For each state, what comes on average from the start of its turn, playing perfectly.
+pub struct StateValues {
+    /// The points still to come.
+    points: ByState<f32>,
+    /// The chance of the upper bonus, from 0 to 1.
+    bonus: ByState<f32>,
+}
 
 impl StateValues {
     /// Every state at zero, as a full card is: where solving starts.
     pub fn zeros() -> StateValues {
-        StateValues(vec![0.0; State::COUNT])
+        StateValues {
+            points: ByState::filled(0.0),
+            bonus: ByState::filled(0.0),
+        }
     }
 
+    /// Solves every state, from full cards back to the empty one: each layer of states with as
+    /// many boxes filled needs only the values of the layers after it, and its states, none of
+    /// each other's, are solved at once on all cores.
+    pub fn solve() -> StateValues {
+        let mut values = StateValues::zeros();
+        for states in State::by_filled().into_iter().rev() {
+            let solved = solve_each(&states, |state| {
+                let turn = Turn::new(state, &values);
+                (turn.ev(), turn.bonus_chance(&values))
+            });
+            for (state, (points, bonus)) in states.into_iter().zip(solved) {
+                values.points[state] = points as f32;
+                values.bonus[state] = bonus as f32;
+            }
+        }
+        values
+    }
+
+    /// The points still to come from a state.
     pub fn get(&self, state: State) -> f64 {
-        f64::from(self.0[state.number()])
+        f64::from(self.points[state])
     }
 
-    pub fn set(&mut self, state: State, value: f64) {
-        self.0[state.number()] = value as f32;
+    /// The chance of the upper bonus from a state, from 0 to 1: sure once it's won.
+    pub fn bonus_chance(&self, state: State) -> f64 {
+        if state.bonus_won() {
+            1.0
+        } else {
+            f64::from(self.bonus[state])
+        }
     }
 
-    /// The values as bytes, to keep: each state's as a little-endian f32, by the state's number.
+    /// The values as bytes, to keep, each state's by its number: the points as little-endian f32,
+    /// then the chances as little-endian u16 out of 65535, which is precise enough and smaller.
     pub fn to_bytes(&self) -> Vec<u8> {
-        self.0
-            .iter()
-            .flat_map(|value| value.to_le_bytes())
-            .collect()
+        let in_two_bytes = |&chance: &f32| (chance * f32::from(u16::MAX)).round() as u16;
+        let points = self.points.iter().flat_map(|points| points.to_le_bytes());
+        let bonus = self.bonus.iter().map(in_two_bytes);
+        points.chain(bonus.flat_map(u16::to_le_bytes)).collect()
     }
 
-    /// Values kept as bytes by [`StateValues::to_bytes`]: none if the bytes aren't a value for each
+    /// Values kept as bytes by [`StateValues::to_bytes`]: none if the bytes aren't those of each
     /// state.
     pub fn from_bytes(bytes: &[u8]) -> Option<StateValues> {
-        let (values, _) = bytes.as_chunks::<4>();
-        let values = values.iter().map(|&value| f32::from_le_bytes(value));
-        (bytes.len() == State::COUNT * 4).then(|| StateValues(values.collect()))
+        if bytes.len() != State::COUNT * (4 + 2) {
+            return None;
+        }
+        let (points, bonus) = bytes.split_at(State::COUNT * 4);
+        let points = points.as_chunks::<4>().0.iter();
+        let bonus = bonus.as_chunks::<2>().0.iter();
+        let from_two_bytes = |&chance| f32::from(u16::from_le_bytes(chance)) / f32::from(u16::MAX);
+        Some(StateValues {
+            points: ByState::new(points.map(|&points| f32::from_le_bytes(points)).collect()),
+            bonus: ByState::new(bonus.map(from_two_bytes).collect()),
+        })
     }
 
     /// What scoring the dice in a box, one they may go in, is worth in points still to come: theirs
@@ -88,6 +127,17 @@ impl Turn {
         self.play.before_first_roll() / all_ways(3)
     }
 
+    /// The chance of the upper bonus from the turn's start, by the values of the states after it.
+    fn bonus_chance(&self, values: &StateValues) -> f64 {
+        if self.state.bonus_won() {
+            1.0
+        } else if !self.state.bonus_in_reach() {
+            0.0
+        } else {
+            self.endings(&TurnState::Start).bonus_chance(values)
+        }
+    }
+
     /// What a hand is worth with these rolls left, 0 to 2.
     pub(crate) fn hand_ev(&self, rolls_left: usize, hand_index: HandIndex) -> f64 {
         self.play.hand(rolls_left, hand_index) / all_ways(rolls_left)
@@ -123,27 +173,4 @@ fn best_box(values: &StateValues, state: State, dice: &Dice) -> (Category, f64) 
     first_best(state.allowed(dice), |&category| {
         values.scoring(state, dice, category)
     })
-}
-
-impl StateValues {
-    /// Solves every state, from full cards back to the empty one: each layer of states with as
-    /// many boxes filled needs only the values of the layers after it, and its states, none of
-    /// each other's, are solved at once on all cores.
-    pub fn solve() -> StateValues {
-        let mut values = StateValues::zeros();
-        for states in State::by_filled().into_iter().rev() {
-            let solve = |state: &State| Turn::new(*state, &values).ev();
-            #[cfg(feature = "parallel")]
-            let evs: Vec<f64> = {
-                use rayon::prelude::*;
-                states.par_iter().map(solve).collect()
-            };
-            #[cfg(not(feature = "parallel"))]
-            let evs: Vec<f64> = states.iter().map(solve).collect();
-            for (state, ev) in states.into_iter().zip(evs) {
-                values.set(state, ev);
-            }
-        }
-        values
-    }
 }
