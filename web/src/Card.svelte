@@ -29,6 +29,11 @@
   const allFit = $derived(NAME_PX + SHOWN_PX + others.length * SCORE_PX <= width);
   const places = $derived(allFit ? [...others, play.shown] : [play.shown]);
 
+  /** The box perfect play scores the dice in now, on the card it's for. */
+  const best = $derived(
+    live && play.advice && 'score' in play.advice.best ? play.advice.best.score : null,
+  );
+
   function offered(category: Category): number | undefined {
     return live ? play.choices[category] : undefined;
   }
@@ -60,6 +65,7 @@
       offered: offered(category) !== undefined,
       zero: offered(category) === 0,
       selected: play.selected === category,
+      best: best === category,
     }}
     disabled={!live || offered(category) === undefined || !play.canMove}
     aria-pressed={play.selected === category}
@@ -73,6 +79,9 @@
       <span class="yacht-bonus numbers">+{totals.yachtBonus}</span>
     {/if}
     {@render scores((place) => pointsOf(place, category))}
+    {#if best === category && play.selected !== category}
+      <span class="tag">score</span>
+    {/if}
   </button>
 {/snippet}
 
@@ -110,6 +119,7 @@
 
   /* A box, raised on the felt while it's open */
   .cell {
+    position: relative;
     display: flex;
     align-items: center;
     min-width: 0;
@@ -136,6 +146,23 @@
   .selected {
     border-color: var(--player);
     background: color-mix(in srgb, var(--player) 22%, transparent);
+  }
+  .best:not(.selected) {
+    border-color: var(--player);
+    animation: pulse 0.8s ease-in-out infinite alternate;
+  }
+  @keyframes pulse {
+    from {
+      border-color: color-mix(in srgb, var(--player) 35%, transparent);
+    }
+    to {
+      box-shadow: 0 0 10px color-mix(in srgb, var(--player) 45%, transparent);
+    }
+  }
+  /* On the box's upper edge, so it takes no room of its own */
+  .tag {
+    top: -0.55rem;
+    left: 0.7rem;
   }
   /* The upper bonus, until it's won */
   .bonus {
@@ -188,11 +215,6 @@
       font-size 0.3s,
       color 0.3s,
       opacity 0.3s;
-  }
-  @media (prefers-reduced-motion: reduce) {
-    .score {
-      transition: none;
-    }
   }
   /* The column of the card shown grows, as it moves to the right: as wide as two digits need */
   .score.shown {

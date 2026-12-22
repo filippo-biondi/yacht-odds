@@ -5,8 +5,9 @@
   let {
     face,
     held = false,
+    advice,
     rolling = false,
-  }: { face: Face; held?: boolean; rolling?: boolean } = $props();
+  }: { face: Face; held?: boolean; advice?: 'hold' | 'drop'; rolling?: boolean } = $props();
 
   /** Each die its own gradients, as ids are the whole page's. */
   const id = $props.id();
@@ -78,7 +79,7 @@
   };
 </script>
 
-<svg viewBox="0 0 100 100" class={{ held }} aria-hidden="true">
+<svg viewBox="0 0 100 100" class={[{ held }, advice]} aria-hidden="true">
   <defs>
     <!-- Ivory lit from above, and pips sunk into it -->
     <linearGradient id="{id}-ivory" x1="0" y1="0" x2="0" y2="1">
@@ -121,6 +122,24 @@
   .held rect {
     stroke: var(--player, var(--gold));
     stroke-width: 5;
+  }
+  /* What the help says to do with it */
+  .hold rect,
+  .drop rect {
+    stroke: var(--player, var(--gold));
+    stroke-width: 6;
+    animation: pulse 0.8s ease-in-out infinite alternate;
+  }
+  .drop rect {
+    stroke: var(--error);
+  }
+  .drop {
+    filter: drop-shadow(var(--die-shadow-lifted));
+  }
+  @keyframes pulse {
+    from {
+      stroke-opacity: 0.35;
+    }
   }
   /* Thrown up, then landing with a small bounce, in one spin that slows down. The die turns inside
      its shadow, which stays below it */

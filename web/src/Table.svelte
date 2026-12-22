@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { BOX_NAMES } from './boxes';
+  import { BOX_NAMES, SHORT_NAMES } from './boxes';
   import Card from './Card.svelte';
   import Dice from './Dice.svelte';
   import Scoreboard from './Scoreboard.svelte';
@@ -15,11 +15,40 @@
   const winners = $derived(play.winners.map((place) => play.state.players[place]));
   const allHeld = $derived(play.held.every((held) => held));
 
+  /** What perfect play would do, and what the box selected or the dice held cost against it: none
+   * with the help off. */
+  const tip = $derived.by(() => {
+    if (!play.advice || !play.dice) return null;
+    const { best, expected, expectedHolding, expectedScoring } = play.advice;
+
+    let move = 'Best: roll them all';
+    if ('score' in best) {
+      move = `Best: ${SHORT_NAMES[best.score]}`;
+    } else if (best.roll.held.includes(true)) {
+      const faces = play.dice.filter((_, place) => best.roll.held[place]).sort();
+      move = `Best: hold ${faces.join(' ')}`;
+    }
+
+    // What the player is about to do, if they chose
+    let chosen: number | null = null;
+    if (play.selected) {
+      chosen = expectedScoring[play.selected] ?? null;
+    } else if (play.held.includes(true)) {
+      chosen = expectedHolding;
+    }
+    if (chosen === null) return move;
+
+    const cost = (expected - chosen).toFixed(1);
+    if (cost !== '0.0') return `${move} · yours −${cost}`;
+    return play.selected ? 'The best box' : 'You hold the best dice';
+  });
+
   /** What to do now, under the dice. */
   const hint = $derived.by(() => {
     if (!play.isPersonsTurn) return `${play.current.name} is playing…`;
     if (play.rolling) return '';
     if (!play.dice) return 'Roll to start your turn';
+    if (tip) return tip;
     if (play.selected) return 'Score it, or tap another box';
     if (play.rollsLeft === 0) return 'No roll left: pick a box';
     return 'Tap dice to hold them, or pick a box';

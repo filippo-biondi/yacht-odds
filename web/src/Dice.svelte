@@ -3,6 +3,17 @@
   import type { Play } from './play.svelte';
 
   let { play }: { play: Play } = $props();
+
+  /** The dice perfect play holds, by their place: none when it has no roll to make. */
+  const best = $derived(
+    play.advice && 'roll' in play.advice.best ? play.advice.best.roll.held : null,
+  );
+
+  /** What the help says to do with a die: hold it, or let it go. */
+  function adviceFor(place: number): 'hold' | 'drop' | undefined {
+    if (!best || best[place] === play.held[place]) return undefined;
+    return best[place] ? 'hold' : 'drop';
+  }
 </script>
 
 <div class="dice" style="--player: var(--p{play.state.current})">
@@ -16,7 +27,15 @@
         onclick={() => play.toggle(place)}
       >
         <!-- The dice held for this roll stay put -->
-        <Die {face} held={play.held[place]} rolling={play.rolling && !play.state.lastHeld[place]} />
+        <Die
+          {face}
+          held={play.held[place]}
+          advice={adviceFor(place)}
+          rolling={play.rolling && !play.state.lastHeld[place]}
+        />
+        {#if adviceFor(place)}
+          <span class={{ tag: true, drop: adviceFor(place) === 'drop' }}>{adviceFor(place)}</span>
+        {/if}
       </button>
     {/each}
   {:else}
@@ -38,6 +57,7 @@
     padding: 0.5rem 0 0.7rem;
   }
   .die {
+    position: relative;
     padding: 0;
     background: none;
     border-radius: 20%;
@@ -45,6 +65,15 @@
   }
   .die:disabled {
     opacity: 1;
+  }
+  /* On the die's lower edge, so it takes no room of its own */
+  .tag {
+    bottom: -0.5rem;
+    left: 50%;
+    translate: -50%;
+  }
+  .drop {
+    background: var(--error);
   }
   .blank {
     border: 2px dashed var(--line);

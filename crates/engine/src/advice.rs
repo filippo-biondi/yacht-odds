@@ -26,6 +26,10 @@ pub struct Advice {
     /// The final score expected holding the dice held now: none when all five are, which is
     /// rolling none.
     pub expected_holding: Option<f64>,
+    /// The final score expected scoring the dice in each box they may go in: none before the first
+    /// roll.
+    #[cfg_attr(feature = "web", tsify(type = "Partial<Record<Category, number>>"))]
+    pub expected_scoring: BTreeMap<Category, f64>,
     /// The move perfect play makes: the dice to hold for the next roll, those held now first, or
     /// the box to score them in.
     pub best: Move,
@@ -45,10 +49,18 @@ pub fn advice(game: &Game, held: Held, values: &StateValues) -> Result<Advice, R
     let state = game.turn();
     // The points already on the card, with those to come
     let total = f64::from(card.total());
+    let mut expected_scoring = BTreeMap::new();
+    if let TurnState::Rolled { dice, .. } = state {
+        for category in card.choices(&dice).into_keys() {
+            let to_come = analysis.expected_scoring(&dice, category);
+            expected_scoring.insert(category, total + to_come);
+        }
+    }
     Ok(Advice {
         expected: total + analysis.expected(&state),
         expected_holding: HoldIndex::of_turn(&state, held)
             .map(|hold| total + analysis.expected_holding(&state, hold)),
+        expected_scoring,
         best: analysis.best_move(&state, held),
         aims: analysis.aims(&state),
     })

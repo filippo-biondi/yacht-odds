@@ -1,5 +1,8 @@
 <script lang="ts">
+  import Lightbulb from '@lucide/svelte/icons/lightbulb';
+  import LightbulbOff from '@lucide/svelte/icons/lightbulb-off';
   import { load, newPlayer, type Bot } from './engine';
+  import { help } from './help.svelte';
   import { Play } from './play.svelte';
   import Setup from './Setup.svelte';
   import Table from './Table.svelte';
@@ -24,6 +27,14 @@
 <div class="app">
   <header>
     <h1>Yacht <span>Odds</span></h1>
+    {#if play}
+      {#if play.advice}
+        <span class="expected numbers">Expect {play.advice.expected.toFixed(1)}</span>
+      {/if}
+      <button class="help" aria-label="Help" aria-pressed={help.on} onclick={help.toggle}>
+        {#if help.on}<Lightbulb size="1.4rem" />{:else}<LightbulbOff size="1.4rem" />{/if}
+      </button>
+    {/if}
   </header>
 
   <main>
@@ -59,16 +70,32 @@
     }
   }
   header {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
     padding: 0.7rem var(--gap) 0;
   }
   h1 {
-    margin: 0;
+    margin: 0 auto 0 0;
     font-family: var(--display);
     font-size: var(--text-title);
     font-weight: 600;
     letter-spacing: 0.01em;
   }
   h1 span {
+    color: var(--gold);
+  }
+  .expected {
+    font-size: var(--text-small);
+    color: var(--muted);
+  }
+  .help {
+    display: flex;
+    padding: 0.3rem;
+    background: none;
+    color: var(--faint);
+  }
+  .help[aria-pressed='true'] {
     color: var(--gold);
   }
   /* All the height left, for the game to fill or to sit in the middle of */

@@ -1,7 +1,7 @@
 // The game fits every screen: without scrolling, overlapping, cutting text or moving as it's played.
 
 import { expect, test, type Page } from '@playwright/test';
-import { mainButton, openBoxes, playBots, playTurn, startGame } from './app';
+import { mainButton, openBoxes, playBots, playTurn, rigDice, startGame } from './app';
 
 const SCREENS = {
   'small phone': { width: 375, height: 667 },
@@ -67,5 +67,14 @@ for (const [screen, viewport] of Object.entries(SCREENS)) {
         expect(await positions(page)).toEqual(before);
       });
     }
+
+    test('fits the longest hint', async ({ page }) => {
+      await startGame(page, 1);
+      await rigDice(page, 6, 6, 6, 6, 1);
+      await mainButton(page).click();
+      await page.getByRole('button', { name: /^1/ }).click();
+      await expect(page.locator('.hint')).toHaveText(/yours/);
+      expect(await problems(page)).toEqual([]);
+    });
   });
 }

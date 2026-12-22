@@ -93,3 +93,55 @@ test.describe('with motion', () => {
     await expect(chance).toHaveAccessibleName(/^Chance 30$/);
   });
 });
+
+test('the help marks the dice to hold and to drop', async ({ page }) => {
+  const hint = page.locator('.hint');
+  const sixes = page.getByRole('button', { name: /^6/ });
+  const one = page.getByRole('button', { name: /^1/ });
+  await startGame(page, 1);
+  await rigDice(page, 6, 6, 6, 6, 1);
+  await mainButton(page).click();
+  await expect(sixes.getByText('hold')).toHaveCount(4);
+  await expect(hint).toHaveText('Best: hold 6 6 6 6');
+
+  await one.click();
+  await expect(one.getByText('drop')).toBeVisible();
+  await expect(hint).toHaveText(/^Best: hold 6 6 6 6 · yours −\d+\.\d$/);
+
+  await one.click();
+  for (let six = 0; six < 4; six++) {
+    await sixes.nth(six).click();
+  }
+  await expect(page.locator('.tag')).toHaveCount(0);
+  await expect(hint).toHaveText('You hold the best dice');
+});
+
+test('the help marks the box to score, and says what another costs', async ({ page }) => {
+  const hint = page.locator('.hint');
+  const straight = page.getByRole('button', { name: /^Large straight/ });
+  await startGame(page, 1);
+  await rigDice(page, 1, 2, 3, 4, 5);
+  await mainButton(page).click();
+  await expect(straight.getByText('score')).toBeVisible();
+  await expect(hint).toHaveText('Best: Lg straight');
+
+  // With values of zero only this turn counts: 15 points rather than 40
+  await page.getByRole('button', { name: /^Chance/ }).click();
+  await expect(hint).toHaveText('Best: Lg straight · yours −25.0');
+  await straight.click();
+  await expect(hint).toHaveText('The best box');
+});
+
+test('the help stays off once turned off', async ({ page }) => {
+  const help = page.getByRole('button', { name: 'Help' });
+  await startGame(page, 1);
+  await mainButton(page).click();
+  await expect(page.locator('.tag')).not.toHaveCount(0);
+  await help.click();
+  await expect(page.locator('.tag')).toHaveCount(0);
+  await expect(page.getByText(/^Expect/)).toHaveCount(0);
+
+  await page.reload();
+  await page.getByRole('button', { name: 'Start' }).click();
+  await expect(help).toHaveAttribute('aria-pressed', 'false');
+});

@@ -4,6 +4,7 @@
 import { prefersReducedMotion } from 'svelte/motion';
 import {
   Game,
+  type Advice,
   type Category,
   type Dice,
   type GameState,
@@ -12,6 +13,7 @@ import {
   type Totals,
   type Values,
 } from './engine';
+import { help } from './help.svelte';
 
 /** How long a bot pauses before each move, and between holding dice and rolling, so its turn can
  * be followed. */
@@ -46,6 +48,12 @@ export class Play {
   isOver = $state(false);
   /** The players with the highest total, by their place, once the game is over. */
   winners: number[] = $state([]);
+
+  /** Perfect play's advice for the person to move, holding the dice they hold: none on a bot's
+   * turn, while the dice roll, or with the help off. */
+  readonly advice: Advice | null = $derived.by(() =>
+    help.on && this.canMove ? this.#game.advice([...this.held], this.#values) : null,
+  );
 
   constructor(players: Player[], values: Values) {
     this.#game = new Game(players);

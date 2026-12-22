@@ -34,6 +34,14 @@ fn the_advice_is_perfect_plays_move_and_final_score() {
     // Rerolling them all is worth no more than the best move
     let holding_none = advice_now.expected_holding.expect("dice to roll");
     assert!(holding_none <= advice_now.expected + 1e-9, "{holding_none}");
+    // Of the boxes, all open, the best is worth what the best move is: scoring the straight
+    assert_eq!(advice_now.expected_scoring.len(), 13);
+    assert_eq!(
+        advice_now.expected_scoring[&LargeStraight],
+        advice_now.expected
+    );
+    let worst = advice_now.expected_scoring[&Yacht];
+    assert!(worst < advice_now.expected, "{worst}");
     // A game over has no turn to advise
     let mut over = Game::new(vec![Player::new("Ann", None)], || Six);
     while !over.is_over() {
