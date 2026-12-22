@@ -29,6 +29,22 @@ function problems(page: Page): Promise<string[]> {
     const besides = tray.left >= card.right || tray.top >= card.bottom;
     if (!besides) found.push('the dice overlap the card');
 
+    // The boxes' tags are clear of the points and of the names, but for the empty edge above letters
+    for (const tag of document.querySelectorAll<HTMLElement>('.card .tag')) {
+      const over = tag.getBoundingClientRect();
+      for (const text of tag.parentElement!.querySelectorAll('.long, .short, .score.shown')) {
+        const line = document.createRange();
+        line.selectNodeContents(text);
+        const under = line.getBoundingClientRect();
+        const words = text.textContent!.trim();
+        const beside = over.left >= under.right || over.right <= under.left;
+        const above = over.bottom <= under.top + under.height / 4;
+        if (words && under.width > 0 && !beside && !above) {
+          found.push(`"${tag.innerText}" covers "${words}"`);
+        }
+      }
+    }
+
     // Not the players' names, which may be of any length
     for (const text of document.querySelectorAll<HTMLElement>('.cell .name, .label, .hint')) {
       if (text.scrollWidth > text.clientWidth) found.push(`"${text.innerText}" is cut`);

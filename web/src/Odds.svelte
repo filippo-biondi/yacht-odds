@@ -19,7 +19,8 @@
   /* A line of its own in its box, as far from the left edge as from the right */
   .bar {
     position: relative;
-    flex: 0 0 calc(100% - 0.25rem);
+    grid-column: 1 / -1;
+    margin-right: 0.25rem;
     height: 3px;
     border-radius: 2px;
     background: var(--line);

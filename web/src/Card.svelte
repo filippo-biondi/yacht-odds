@@ -16,13 +16,19 @@
   const SHOWN_PX = 40;
   const SCORE_PX = 24;
 
-  /** The height a box needs for its odds in figures, under its name, with the gap to the next. */
-  const TALL_PX = 62;
+  /** The height a box needs for figures beside its points, its odds and its tag, with the gap to
+   * the next box: a shorter one shows its bar and its tint alone. */
+  const TALL_PX = 68;
 
   /** The size of a column of boxes, seven of them, measured by the browser. */
   let width = $state(0);
   let height = $state(0);
   const tall = $derived(height / 7 >= TALL_PX);
+
+  /** The width a box needs for its tag to say "aim 47%" or "score" without reaching its name: in a
+   * narrower one it's only "47%" or a star. */
+  const TAG_WORD_PX = 185;
+  const tagHasWord = $derived(width >= TAG_WORD_PX);
 
   const card = $derived(play.state.players[play.shown].card);
   const totals = $derived(play.totals[play.shown]);
@@ -94,7 +100,6 @@
       selected: play.selected === category,
       best: best === category,
       aim: aim !== undefined,
-      tall,
     }}
     style:--aim-chance={aim}
     disabled={!live || offered(category) === undefined || !play.canMove}
@@ -104,16 +109,21 @@
     <span class="name">
       <span class="long">{BOX_NAMES[category]}</span>
       <span class="short">{SHORT_NAMES[category]}</span>
-      {#if chance && tall}<span class="odds numbers">{inFigures(chance)}</span>{/if}
     </span>
-    {#if category === 'yacht' && totals.yachtBonus > 0}
-      <span class="yacht-bonus numbers">+{totals.yachtBonus}</span>
-    {/if}
-    {@render scores((place) => pointsOf(place, category))}
-    {#if best === category && play.selected !== category}
-      <span class="tag">score</span>
-    {:else if aim !== undefined}
-      <span class="tag numbers">aim {Math.round(aim * 100)}%</span>
+    {#if chance && tall}<span class="odds numbers">{inFigures(chance)}</span>{/if}
+    <span class="points">
+      {#if category === 'yacht' && totals.yachtBonus > 0}
+        <span class="yacht-bonus numbers">+{totals.yachtBonus}</span>
+      {/if}
+      {@render scores((place) => pointsOf(place, category))}
+    </span>
+    {#if tall && best === category && play.selected !== category}
+      <span class="tag" aria-label="score">{tagHasWord ? 'score' : '★'}</span>
+    {:else if tall && aim !== undefined}
+      <span class="tag numbers">
+        {#if tagHasWord}aim{/if}
+        {Math.round(aim * 100)}%
+      </span>
     {/if}
     {#if chance}<Odds odds={chance} />{/if}
   </button>
@@ -127,7 +137,9 @@
     <!-- Once won, the bonus is a score as the others -->
     <div class={{ cell: true, bonus: totals.upperBonus === 0, scored: totals.upperBonus > 0 }}>
       <span class="name">Bonus <small class="numbers">{totals.upper}/63</small></span>
-      {@render scores((place) => play.totals[place].upperBonus || undefined)}
+      <span class="points">
+        {@render scores((place) => play.totals[place].upperBonus || undefined)}
+      </span>
     </div>
   </div>
   <div class="column">
@@ -154,9 +166,9 @@
   /* A box, raised on the felt while it's open */
   .cell {
     position: relative;
-    display: flex;
-    /* The odds' bar goes under the rest, the space shared evenly around the two */
-    flex-wrap: wrap;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    /* The name, its odds and their bar, the space shared evenly around them */
     align-content: space-evenly;
     align-items: center;
     min-width: 0;
@@ -204,16 +216,13 @@
   .aim .tag {
     background: var(--aim);
   }
-  /* On the box's upper edge, so it takes no room of its own */
+  /* In the box's corner, above its points */
   .tag {
-    top: -0.55rem;
-    left: 0.7rem;
-  }
-  /* In a short box, clear of the name */
-  .cell:not(.tall) .tag {
-    top: -0.65rem;
-    left: auto;
-    right: 2.2rem;
+    top: 0;
+    right: 0;
+    padding-block: 0.15rem;
+    border-radius: 0 calc(var(--radius-small) - 1.5px) 0 var(--radius-small);
+    line-height: 1;
   }
   /* The upper bonus, until it's won */
   .bonus {
@@ -224,7 +233,6 @@
 
   .name {
     container: name / inline-size;
-    flex: 1;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -245,11 +253,31 @@
       display: inline;
     }
   }
+  /* Closer than their lines are, by the empty part above their letters, so that the space shows
+     even */
+  .name:has(+ .odds) {
+    margin-top: -0.3em;
+  }
   .odds {
-    display: block;
+    grid-row: 2;
+    margin-top: -0.3em;
+    line-height: 1;
     font-size: var(--text-tiny);
     font-weight: 600;
     color: var(--player);
+  }
+  /* Beside the name, or in the middle of the box when the odds are in it too */
+  .points {
+    grid-column: 2;
+    grid-row: 1;
+    display: flex;
+    align-items: center;
+  }
+  .odds + .points {
+    grid-row: 1 / span 3;
+  }
+  .odds ~ :global(.bar) {
+    grid-row: 3;
   }
   /* The bonuses of the Yachts after the first, beside its 50 */
   .yacht-bonus {
