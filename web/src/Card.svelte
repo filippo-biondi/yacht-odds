@@ -301,9 +301,10 @@
   }
   /* The bonuses of the Yachts after the first, beside its 50 */
   .yacht-bonus {
+    margin-right: 0.4rem;
     font-size: var(--text-tiny);
     font-weight: 700;
-    color: var(--gold);
+    color: var(--player);
   }
 
   /* A player's column, in their color */
