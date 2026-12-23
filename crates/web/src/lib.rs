@@ -3,7 +3,7 @@
 
 mod web_game;
 
-pub use web_game::{WebGame, new_player};
+pub use web_game::{WebGame, new_player, roll_luck};
 
 use engine::solver::StateValues;
 use engine::state::State;

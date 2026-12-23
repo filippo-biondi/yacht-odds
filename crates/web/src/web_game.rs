@@ -1,10 +1,15 @@
 //! A game, as the app plays it: its moves, and what it's at, to show and to save, typed as the
 //! game's and the engine's own types.
 
+use engine::HoldIndex;
 use engine::advice::{Advice, BonusChance, advice, bonus_chance, box_odds};
+use engine::analysis::{Analysis, Luck};
 use engine::odds::BoxChance;
 use engine::review::{TurnReview, review};
-use game::{Bot, Category, Face, Game, GameState, Held, Move, Player, Totals};
+use engine::state::State;
+use game::{
+    Bot, Category, Dice, Face, Game, GameState, Held, Move, Player, ScoreCard, Totals, TurnState,
+};
 use serde::Serialize;
 use tsify::{Ts, Tsify};
 use wasm_bindgen::prelude::*;
@@ -149,6 +154,25 @@ pub fn new_player(name: &str, bot: Option<Ts<Bot>>) -> Result<Ts<Player>, JsErro
         None => None,
     };
     Ok(Player::new(name, bot).into_ts()?)
+}
+
+/// How lucky a roll was, by perfect play's values: from where the turn of a card was before it,
+/// holding these dice by their place, to the dice it gave.
+#[wasm_bindgen(js_name = rollLuck)]
+pub fn roll_luck(
+    card: Ts<ScoreCard>,
+    before: Ts<TurnState>,
+    #[wasm_bindgen(unchecked_param_type = "Held")] held: JsValue,
+    dice: Ts<Dice>,
+    values: &Values,
+) -> Result<Ts<Luck>, JsError> {
+    let before = before.to_rust()?;
+    let hold = HoldIndex::of_turn(&before, dice_held(held)?)
+        .ok_or_else(|| JsError::new("holding all five dice rolls none"))?;
+    let analysis = Analysis::new(values, State::of(&card.to_rust()?));
+    Ok(analysis
+        .roll_luck(&before, hold, &dice.to_rust()?)
+        .into_ts()?)
 }
 
 /// Each of some values, as JavaScript reads them.

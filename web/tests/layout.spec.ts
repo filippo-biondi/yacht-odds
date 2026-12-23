@@ -46,7 +46,9 @@ function problems(page: Page): Promise<string[]> {
     }
 
     // Not the players' names, which may be of any length
-    for (const text of document.querySelectorAll<HTMLElement>('.cell .name, .label, .hint')) {
+    for (const text of document.querySelectorAll<HTMLElement>(
+      '.cell .name, .label, .hint, .banner span',
+    )) {
       if (text.scrollWidth > text.clientWidth) found.push(`"${text.innerText}" is cut`);
     }
     return found;
@@ -83,6 +85,16 @@ for (const [screen, viewport] of Object.entries(SCREENS)) {
         expect(await positions(page)).toEqual(before);
       });
     }
+
+    test('fits the banner of a roll', async ({ page }) => {
+      await startGame(page, 1);
+      await rigDice(page, 6);
+      const before = await positions(page);
+      await mainButton(page).click();
+      await expect(page.locator('.banner')).toBeVisible();
+      expect(await problems(page)).toEqual([]);
+      expect(await positions(page)).toEqual(before);
+    });
 
     test('fits the longest hint', async ({ page }) => {
       await startGame(page, 1);

@@ -8,7 +8,7 @@ use js_sys::{Array, JSON, Object, Reflect};
 use tsify::{Ts, Tsify};
 use wasm_bindgen::JsValue;
 use wasm_bindgen_test::wasm_bindgen_test;
-use yacht_web::{Values, WebGame, new_player};
+use yacht_web::{Values, WebGame, new_player, roll_luck};
 
 #[wasm_bindgen_test]
 fn loads_perfect_plays_values_and_nothing_else() {
@@ -203,4 +203,19 @@ fn the_review_goes_over_each_turn_the_one_in_play_last() {
     let in_play = turns[1].js_value();
     assert_eq!(Array::from(&field(&in_play, "rolls")).length(), 1);
     assert!(field(&in_play, "end").is_null());
+}
+
+#[wasm_bindgen_test]
+fn a_roll_is_lucky_from_where_the_turn_was() {
+    let values = Values::new(&StateValues::zeros().to_bytes()).expect("values");
+    let card = || ts(r#"{"scores":{},"yachtBonuses":0}"#);
+    let before = || ts(r#"{"rolled":{"dice":[6,6,6,6,1],"rollsLeft":1}}"#);
+    let sixes = plain("[true,true,true,true,false]");
+    let luck = roll_luck(card(), before(), sixes, ts("[6,6,6,6,6]"), &values).expect("its luck");
+    let as_good = field(&luck.js_value(), "asGood");
+    // One of the six ways the last die can fall
+    assert_eq!(json(&as_good), r#"{"ways":1296,"outOf":7776}"#);
+    // Rolling none is no roll
+    let all = plain("[true,true,true,true,true]");
+    assert!(roll_luck(card(), before(), all, ts("[6,6,6,6,1]"), &values).is_err());
 }

@@ -61,7 +61,7 @@ test("looking at another player's card lets the box selected go", async ({ page 
 test('each Yacht after the first adds 100 beside its 50', async ({ page }) => {
   await startGame(page, 1);
   await rigDice(page, 6);
-  const yacht = page.getByRole('button', { name: /^Yacht/ });
+  const yacht = page.locator('.cell').filter({ hasText: /^\s*Yacht/ });
 
   await mainButton(page).click();
   await yacht.click();
@@ -215,7 +215,7 @@ test('feedback tells how good each choice was, once made', async ({ page }) => {
 test("each open box shows its odds with the dice held, until there's no roll left", async ({
   page,
 }) => {
-  const yacht = page.getByRole('button', { name: /^Yacht/ });
+  const yacht = page.locator('.cell').filter({ hasText: /^\s*Yacht/ });
   await startGame(page, 1);
   await rigDice(page, 6, 6, 6, 6, 1);
   await mainButton(page).click();
@@ -256,7 +256,7 @@ test('the hints name the boxes to aim for, while rolling on is best', async ({ p
   // Four sixes and two rolls to come: a Yacht 11 times in 36, or else what four sixes are good for
   await rigDice(page, 6, 6, 6, 6, 1);
   await mainButton(page).click();
-  await expect(page.getByRole('button', { name: /^Yacht/ })).toContainText('aim 31%');
+  await expect(page.locator('.cell').filter({ hasText: /^\s*Yacht/ })).toContainText('aim 31%');
 
   // Nothing to aim for when scoring is best
   await rigDice(page, 1, 2, 3, 4, 5);
@@ -293,4 +293,28 @@ test('the bonus box shows its chance until it is won', async ({ page }) => {
   await expect(bonus).toContainText('75/63');
   await expect(bonus.locator('.points')).toHaveText('35');
   await expect(bonus.locator('.figures, .bar')).toHaveCount(0);
+});
+
+test('a lucky roll has a banner until the dice are rolled again or scored', async ({ page }) => {
+  const banner = page.locator('.banner');
+  await startGame(page, 1);
+  await rigDice(page, 1, 2, 2, 4, 6);
+  await mainButton(page).click();
+  await expect(banner).toHaveCount(0);
+
+  await rigDice(page, 6);
+  await mainButton(page).click();
+  await expect(banner).toContainText('Lucky roll!');
+  await rigDice(page, 1, 2, 2, 4, 6);
+  await mainButton(page).click();
+  await expect(banner).toHaveCount(0);
+
+  await openBoxes(page).first().click();
+  await mainButton(page).click();
+  await rigDice(page, 6);
+  await mainButton(page).click();
+  await expect(banner).toContainText('Lucky roll!');
+  await openBoxes(page).first().click();
+  await mainButton(page).click();
+  await expect(banner).toHaveCount(0);
 });

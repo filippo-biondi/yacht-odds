@@ -3,6 +3,7 @@
   import { BOX_NAMES } from './boxes';
   import Card from './Card.svelte';
   import Dice from './Dice.svelte';
+  import LuckBanner from './LuckBanner.svelte';
   import Scoreboard from './Scoreboard.svelte';
   import type { Play } from './play.svelte';
 
@@ -32,7 +33,10 @@
 </script>
 
 <div class="game">
-  <div class="scoreboard-area"><Scoreboard {play} /></div>
+  <div class="scoreboard-area">
+    <Scoreboard {play} />
+    <LuckBanner {play} />
+  </div>
   <div class="card-area"><Card {play} /></div>
   <section class="tray" style="--player: var(--p{play.state.current})">
     {#if play.isOver}
@@ -108,6 +112,7 @@
     gap: var(--gap-small);
   }
   .scoreboard-area {
+    position: relative;
     grid-area: scoreboard;
   }
   .card-area {

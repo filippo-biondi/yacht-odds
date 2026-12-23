@@ -4,6 +4,7 @@
 import { prefersReducedMotion } from 'svelte/motion';
 import {
   Game,
+  rollLuck,
   type Advice,
   type BonusChance,
   type BoxChance,
@@ -16,6 +17,7 @@ import {
   type Values,
 } from './engine';
 import { nameMove, type Choice } from './advice';
+import { bannerFor, type Banner } from './banner';
 import { settings } from './settings.svelte';
 
 /** How long a bot pauses before each move, and between holding dice and rolling, so its turn can
@@ -43,6 +45,9 @@ export class Play {
   selected: Category | null = $state(null);
   /** The player whose card is shown, picked on the scoreboard: none for whoever is playing. */
   picked: number | null = $state(null);
+  /** The banner of the last roll, if it was lucky or unlucky, with the place of who rolled it: until
+   * the dice are scored or rolled again. */
+  banner: (Banner & { player: number }) | null = $state(null);
   /** Why the last move was refused, if it was. */
   error = $state('');
 
@@ -215,13 +220,26 @@ export class Play {
       await pause(ROLL_MS);
       this.inTheAir = null;
     }
+    const before = this.state;
     this.#update();
+    this.banner = this.#bannerFrom(before);
+  }
+
+  /** The banner of the roll from this state, holding the dice held, to the dice now on the table. */
+  #bannerFrom(before: GameState) {
+    if (this.error || !this.dice) return null;
+    const player = before.current;
+    const { card } = before.players[player];
+    const luck = rollLuck(card, before.turn, [...this.held], this.dice, this.#values);
+    const banner = bannerFor(luck);
+    return banner && { ...banner, player };
   }
 
   /** Scores the dice in a box, and shows the next turn: its player's card, and no die held. */
   #score(category: Category) {
     this.#move(() => this.#game.score(category));
     this.#update();
+    this.banner = null;
     this.picked = null;
     this.held = [...NONE_HELD];
   }
