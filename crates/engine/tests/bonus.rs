@@ -1,14 +1,10 @@
-use std::sync::LazyLock;
-
 use engine::advice::bonus_chance;
 use engine::analysis::Analysis;
-use engine::solver::StateValues;
 use engine::state::State;
 use game::Face::*;
 use game::{Face, Game, Move, Player, ScoreCard};
 
-/// Solved once for all the tests here: a few seconds.
-static VALUES: LazyLock<StateValues> = LazyLock::new(StateValues::solve);
+use crate::VALUES;
 
 /// Plays a game to its end by perfect play.
 fn play(game: &mut Game) {

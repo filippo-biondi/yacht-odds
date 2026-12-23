@@ -3,6 +3,8 @@ use engine::state::{Boxes, State};
 use game::Category::{self, *};
 use game::ScoreCard;
 
+use crate::VALUES;
+
 /// The state with only these boxes open, the upper bonus won and no Yacht scored.
 fn only_open(open: &[Category]) -> State {
     let filled = Category::all().filter(|category| !open.contains(category));
@@ -34,15 +36,13 @@ fn a_yacht_alone_is_worth_fifty_times_its_chance_in_three_rolls() {
 
 #[test]
 fn perfect_play_averages_254_5877_points() {
-    let values = StateValues::solve();
-    let average = values.get(State::of(&ScoreCard::default()));
+    let average = VALUES.get(State::of(&ScoreCard::default()));
     assert!((average - 254.5877).abs() < 1e-4, "{average}");
 }
 
 #[test]
 fn the_values_kept_as_bytes_come_back_the_same() {
-    let values = StateValues::solve();
-    let bytes = values.to_bytes();
+    let bytes = VALUES.to_bytes();
     assert_eq!(bytes.len(), State::COUNT * 6);
     let back = StateValues::from_bytes(&bytes).expect("a value for each state");
     assert!(back.to_bytes() == bytes);

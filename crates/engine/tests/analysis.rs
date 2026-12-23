@@ -1,17 +1,13 @@
-use std::collections::BTreeMap;
-use std::sync::LazyLock;
-
 use engine::HoldIndex;
 use engine::analysis::Analysis;
 use engine::odds::Chance;
-use engine::solver::StateValues;
 use engine::state::State;
 use game::Category::*;
 use game::Face::*;
 use game::{Dice, Face, ScoreCard, TurnState};
+use std::collections::BTreeMap;
 
-/// Solved once for all the tests here: a few seconds.
-static VALUES: LazyLock<StateValues> = LazyLock::new(StateValues::solve);
+use crate::VALUES;
 
 /// A card some turns into a game.
 fn midgame() -> ScoreCard {

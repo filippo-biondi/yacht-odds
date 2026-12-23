@@ -1,15 +1,11 @@
-use std::sync::LazyLock;
-
 use engine::analysis::Analysis;
 use engine::review::{TurnReview, review};
-use engine::solver::StateValues;
 use engine::state::State;
 use game::Category::Chance;
 use game::Face::{self, *};
 use game::{Game, Move, Player, TurnState};
 
-/// Solved once for all the tests here: a few seconds.
-static VALUES: LazyLock<StateValues> = LazyLock::new(StateValues::solve);
+use crate::VALUES;
 
 /// Numbers from 0 to 1, the same ones each run for a seed.
 fn random(seed: u64) -> impl FnMut() -> f64 {

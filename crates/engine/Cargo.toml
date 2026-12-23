@@ -6,9 +6,15 @@ edition.workspace = true
 rust-version.workspace = true
 publish.workspace = true
 license.workspace = true
+# One test program, tests/main.rs with the other files in it, rather than one for each file
+autotests = false
 
 [lib]
 name = "engine"
+
+[[test]]
+name = "engine"
+path = "tests/main.rs"
 
 [features]
 default = ["parallel"]

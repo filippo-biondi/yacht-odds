@@ -1,15 +1,11 @@
-use std::sync::LazyLock;
-
 use engine::advice::{advice, box_odds};
 use engine::analysis::Analysis;
-use engine::solver::StateValues;
 use engine::state::State;
 use game::Category::*;
 use game::Face::*;
 use game::{Game, Move, Player, Refusal};
 
-/// Solved once for all the tests here: a few seconds.
-static VALUES: LazyLock<StateValues> = LazyLock::new(StateValues::solve);
+use crate::VALUES;
 
 /// A game of one person whose first roll is 1 2 3 4 5, the later ones all sixes.
 fn rolled_a_straight() -> Game<'static> {
