@@ -158,9 +158,8 @@ export class Play {
   async roll() {
     if (this.canMove) {
       this.selected = null;
-      const choice = this.#choice;
+      this.#lastChoice = this.#choice;
       await this.#roll();
-      this.#lastChoice = choice;
     }
   }
 

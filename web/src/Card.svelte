@@ -203,9 +203,12 @@
   .cell:disabled {
     opacity: 1;
   }
-  .cell:hover:not(:disabled) {
-    /* Over the box's own color, whichever it has */
-    background-image: linear-gradient(var(--hover), var(--hover));
+  /* Only for a mouse, as a tap would leave it on */
+  @media (hover: hover) {
+    .cell:hover:not(:disabled) {
+      /* Over the box's own color, whichever it has */
+      background-image: linear-gradient(var(--hover), var(--hover));
+    }
   }
   /* A filled box is sunk into the felt */
   .scored {

@@ -35,7 +35,7 @@
   /* Raised on the felt, and sunk into it */
   --raised: rgb(255 255 255 / 8%);
   /* A veil over what the mouse is on */
-  --hover: rgb(255 255 255 / 5%);
+  --hover: rgb(255 255 255 / 8%);
   --sunken: rgb(0 0 0 / 22%);
   --shadow: 0 1px 2px rgb(0 0 0 / 30%), 0 6px 14px rgb(0 0 0 / 18%);
   --inset: inset 0 2px 5px rgb(0 0 0 / 35%);
@@ -69,6 +69,8 @@ body {
   font-family: var(--font);
   color: var(--text);
   -webkit-font-smoothing: antialiased;
+  /* No flash over what's tapped, which reacts by itself */
+  -webkit-tap-highlight-color: transparent;
   /* The felt, lit from above, with a faint grain */
   background:
     url('./assets/grain.svg'),

@@ -93,6 +93,17 @@ test.describe('with motion', () => {
     }
   });
 
+  test('feedback on a roll shows as soon as the dice are thrown', async ({ page }) => {
+    await startGame(page, 1);
+    await chooseHints(page, 'Feedback');
+    await rigDice(page, 6, 6, 6, 6, 1);
+    await mainButton(page).click();
+    await page.clock.runFor(1000);
+    await mainButton(page).click();
+    await expect(page.locator('.rolling')).toHaveCount(5);
+    await expect(page.locator('.hint')).toHaveText(/^Better: hold 6 6 6 6 /);
+  });
+
   test('a dot goes out as soon as the dice are thrown', async ({ page }) => {
     const left = page.locator('.dot.left');
     await startGame(page, 1);
@@ -273,6 +284,21 @@ test('a box selected keeps its color under the mouse', async ({ page }) => {
   const open = await color();
   await box.click();
   expect(await color()).not.toEqual(open);
+});
+
+test.describe('on a touch screen', () => {
+  test.use({ hasTouch: true, isMobile: true });
+
+  test('a box tapped twice looks as it did', async ({ page }) => {
+    const box = openBoxes(page).last();
+    const veil = () => box.evaluate((element) => getComputedStyle(element).backgroundImage);
+    await startGame(page, 1);
+    await mainButton(page).tap();
+    const open = await veil();
+    await box.tap();
+    await box.tap();
+    expect(await veil()).toEqual(open);
+  });
 });
 
 test('the bonus box shows its chance until it is won', async ({ page }) => {

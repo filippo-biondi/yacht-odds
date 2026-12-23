@@ -77,8 +77,10 @@
     color: var(--muted);
     text-align: left;
   }
-  .choice:hover {
-    background: var(--raised);
+  @media (hover: hover) {
+    .choice:hover {
+      background: var(--raised);
+    }
   }
   .choice[aria-pressed='true'] {
     color: var(--gold);
