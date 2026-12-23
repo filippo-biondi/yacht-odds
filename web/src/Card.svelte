@@ -101,19 +101,20 @@
 {#snippet cell(category: Category)}
   {const chance = $derived(oddsOf(category))}
   {const aim = $derived(aimOf(category))}
+  {const selected = $derived(live && play.selected === category)}
   <button
     class={{
       cell: true,
       scored: card.scores[category] !== undefined,
       offered: offered(category) !== undefined,
       zero: offered(category) === 0,
-      selected: play.selected === category,
+      selected,
       best: best === category,
       aim: aim !== undefined,
     }}
     style:--aim-chance={aim}
     disabled={!live || offered(category) === undefined || !play.canMove}
-    aria-pressed={play.selected === category}
+    aria-pressed={selected}
     onclick={() => play.select(category)}
   >
     <span class="name">
@@ -127,7 +128,7 @@
       {/if}
       {@render scores((place) => pointsOf(place, category))}
     </span>
-    {#if tall && best === category && play.selected !== category}
+    {#if tall && best === category && !selected}
       <span class="tag" aria-label="score">{tagHasWord ? 'score' : '★'}</span>
     {:else if tall && aim !== undefined}
       <span class="tag numbers">
@@ -215,6 +216,9 @@
     border-color: transparent;
     background: var(--sunken);
     box-shadow: var(--inset);
+    transition:
+      background 0.4s,
+      border-color 0.4s;
   }
   .selected {
     border-color: var(--player);

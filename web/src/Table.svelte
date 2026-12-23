@@ -9,8 +9,8 @@
 
   let { play, onnew }: { play: Play; onnew: () => void } = $props();
 
-  function score() {
-    play.score();
+  async function score() {
+    await play.score();
     play.playBots();
   }
 
@@ -20,9 +20,15 @@
   /** The rolls left as the dots show them: one less as soon as the dice are thrown. */
   const dots = $derived(play.rolling ? play.rollsLeft - 1 : play.rollsLeft);
 
+  /** The box picked, or just scored, with its points. */
+  const scoring = $derived(
+    play.selected ? { category: play.selected, points: play.choices[play.selected] } : play.scored,
+  );
+
   /** What to do now, under the dice. */
   const hint = $derived.by(() => {
     if (play.feedback) return feedbackOn(play.feedback);
+    if (play.scored) return `Scored ${play.scored.points} in ${BOX_NAMES[play.scored.category]}`;
     if (!play.isPersonsTurn) return `${play.current.name} is playing…`;
     if (!play.dice) return 'Roll to start your turn';
     if (play.choice) return hintFor(play.choice);
@@ -59,11 +65,11 @@
       </p>
       <Dice {play} />
       <div class="actions">
-        {#if play.selected}
-          <button class="primary" onclick={score}>
+        {#if scoring}
+          <button class="primary" disabled={!play.canMove} onclick={score}>
             <span class="label">
-              Score {play.choices[play.selected]}<span class="long">
-                &nbsp;· {BOX_NAMES[play.selected]}
+              Score {scoring.points}<span class="long">
+                &nbsp;· {BOX_NAMES[scoring.category]}
               </span>
             </span>
           </button>

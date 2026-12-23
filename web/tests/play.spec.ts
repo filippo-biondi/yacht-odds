@@ -1,7 +1,16 @@
 // A game played in the app: what each move shows.
 
 import { expect, test } from '@playwright/test';
-import { chooseHints, mainButton, openBoxes, playBots, playTurn, rigDice, startGame } from './app';
+import {
+  chooseHints,
+  mainButton,
+  openBoxes,
+  playBots,
+  playTurn,
+  rigDice,
+  scoreIn,
+  startGame,
+} from './app';
 
 test('a game is played to its end', async ({ page }) => {
   const errors: Error[] = [];
@@ -47,6 +56,48 @@ test('a bot shows the dice it holds before it rolls the others', async ({ page }
   await expect(page.getByRole('button', { name: '6', exact: true })).toHaveCount(1);
 });
 
+test('a box scored shows for a while before the next turn', async ({ page }) => {
+  const hint = page.locator('.hint');
+  const box = page.getByRole('button', { name: /^Sixes/ });
+  const total = page.locator('.plaque .total');
+  await startGame(page, 2);
+  await rigDice(page, 6, 6, 6, 1, 2);
+  await mainButton(page).click();
+  await box.click();
+  await mainButton(page).click();
+
+  // Filled, on the card of who scored it, with nothing to do yet
+  await expect(box).toHaveClass(/scored/);
+  await expect(box).not.toHaveClass(/selected/);
+  await expect(box).toContainText('18');
+  await expect(total.first()).toHaveText('18');
+  await expect(hint).toHaveText('Scored 18 in Sixes');
+  await expect(page.locator('button.die')).toHaveCount(5);
+  await expect(mainButton(page)).toBeDisabled();
+  await expect(openBoxes(page)).toHaveCount(0);
+
+  await page.clock.runFor(1000);
+  await expect(hint).toHaveText('Bot is playing…');
+  await expect(page.locator('.plaque').last()).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('button.die')).toHaveCount(0);
+});
+
+test('a bot shows the box it picks before it scores it', async ({ page }) => {
+  const selected = page.locator('.cell.selected');
+  await startGame(page, 2);
+  await playTurn(page);
+  await rigDice(page, 6);
+  while ((await selected.count()) === 0) {
+    await page.clock.runFor(100);
+  }
+  await expect(page.locator('.cell.scored')).toHaveCount(0);
+  await expect(mainButton(page)).toBeDisabled();
+  await page.clock.runFor(700);
+  await expect(selected).toHaveCount(0);
+  await expect(page.locator('.cell.scored')).toHaveCount(1);
+  await expect(page.locator('.hint')).toHaveText(/^Scored /);
+});
+
 test("looking at another player's card lets the box selected go", async ({ page }) => {
   await startGame(page, 2);
   await mainButton(page).click();
@@ -64,8 +115,7 @@ test('each Yacht after the first adds 100 beside its 50', async ({ page }) => {
   const yacht = page.locator('.cell').filter({ hasText: /^\s*Yacht/ });
 
   await mainButton(page).click();
-  await yacht.click();
-  await mainButton(page).click();
+  await scoreIn(page, yacht);
   await expect(yacht).toHaveAccessibleName(/^Yacht 50$/);
 
   await playTurn(page);
@@ -212,15 +262,13 @@ test('feedback tells how good each choice was, once made', async ({ page }) => {
   await mainButton(page).click();
   await expect(hint).toHaveText(/^Better: hold 6 6 6 6 · −\d+\.\d$/);
 
-  // It stays while the bot plays, until the next choice is begun
+  // Of a box scored, until the next turn begins
   await page.getByRole('button', { name: /^Small straight/ }).click();
   await expect(hint).toHaveText('Score it, or tap another box');
   await mainButton(page).click();
   await expect(hint).toHaveText(/^(That was the best box|Better: )/);
-  await playBots(page);
-  await expect(hint).toHaveText(/^(That was the best box|Better: )/);
-  await mainButton(page).click();
-  await expect(hint).toHaveText('Tap dice to hold them, or pick a box');
+  await page.clock.runFor(1000);
+  await expect(hint).toHaveText('Bot is playing…');
 });
 
 test("each open box shows its odds with the dice held, until there's no roll left", async ({
@@ -313,8 +361,7 @@ test('the bonus box shows its chance until it is won', async ({ page }) => {
     await expect(bonus.locator('.bar')).toBeVisible();
     await rigDice(page, face);
     await mainButton(page).click();
-    await page.getByRole('button', { name }).click();
-    await mainButton(page).click();
+    await scoreIn(page, page.getByRole('button', { name }));
   }
   await expect(bonus).toContainText('75/63');
   await expect(bonus.locator('.points')).toHaveText('35');
@@ -335,12 +382,10 @@ test('a lucky roll has a banner until the dice are rolled again or scored', asyn
   await mainButton(page).click();
   await expect(banner).toHaveCount(0);
 
-  await openBoxes(page).first().click();
-  await mainButton(page).click();
+  await scoreIn(page, openBoxes(page).first());
   await rigDice(page, 6);
   await mainButton(page).click();
   await expect(banner).toContainText('Lucky roll!');
-  await openBoxes(page).first().click();
-  await mainButton(page).click();
+  await scoreIn(page, openBoxes(page).first());
   await expect(banner).toHaveCount(0);
 });

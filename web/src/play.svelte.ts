@@ -24,6 +24,9 @@ import { settings } from './settings.svelte';
  * be followed. */
 const BOT_PAUSE_MS = 700;
 
+/** How long a box scored shows before the next turn begins. */
+const SCORED_PAUSE_MS = 1000;
+
 /** How long the dice roll before they land. */
 export const ROLL_MS = 650;
 
@@ -41,12 +44,14 @@ export class Play {
   inTheAir: Dice | null = $state(null);
   /** Which dice are held for the next roll, by their place. */
   held: Held = $state([...NONE_HELD]);
-  /** The box picked to score the dice in, waiting to be confirmed. */
+  /** The box picked to score the dice in, waiting to be confirmed, or for a bot to score it. */
   selected: Category | null = $state(null);
+  /** The box just scored, with its points, until the next turn begins. */
+  scored: { category: Category; points: number } | null = $state(null);
   /** The player whose card is shown, picked on the scoreboard: none for whoever is playing. */
   picked: number | null = $state(null);
   /** The banner of the last roll, if it was lucky or unlucky, with the place of who rolled it: until
-   * the dice are scored or rolled again. */
+   * the dice are rolled again, or the next turn. */
   banner: (Banner & { player: number }) | null = $state(null);
   /** Why the last move was refused, if it was. */
   error = $state('');
@@ -55,8 +60,8 @@ export class Play {
   readonly totals: Totals[] = $derived.by(() => this.#shown.game.totals());
   /** Each box the dice on the table may go in, with its points. */
   readonly choices = $derived.by(() => this.#shown.game.choices());
-  /** Whether every card is full. */
-  readonly isOver = $derived.by(() => this.#shown.game.isOver());
+  /** Whether every card is full, and the last box scored has been seen. */
+  readonly isOver = $derived.by(() => !this.scored && this.#shown.game.isOver());
   /** The players with the highest total, by their place, once the game is over. */
   readonly winners: number[] = $derived.by(() =>
     this.isOver ? Array.from(this.#shown.game.winners()) : [],
@@ -97,7 +102,7 @@ export class Play {
   });
   /** The choice to weigh before the person makes it. */
   readonly choice = $derived(settings.hints === 'live' ? this.#choice : null);
-  /** The last choice made, until the next one is begun. */
+  /** The last choice made, until the next one is begun, or the next turn. */
   #lastChoice: Choice | null = $state(null);
   /** The choice to tell the person about after it. */
   readonly feedback = $derived(settings.hints === 'after' ? this.#lastChoice : null);
@@ -136,9 +141,9 @@ export class Play {
     return this.state.turn === 'start' ? 3 : this.state.turn.rolled.rollsLeft;
   }
 
-  /** Whether the player at the table moves now, rather than a bot. */
+  /** Whether the player at the table moves now, rather than a bot, or nobody between two turns. */
   get isPersonsTurn(): boolean {
-    return !this.isOver && this.current.bot === null;
+    return !this.isOver && !this.scored && this.current.bot === null;
   }
 
   /** Whether a person may move now: on their turn, once the dice have landed. */
@@ -179,16 +184,15 @@ export class Play {
   }
 
   /** Scores the dice in the box picked, and passes the turn on. */
-  score() {
-    if (this.selected !== null) {
+  async score() {
+    if (this.canMove && this.selected !== null) {
       this.#lastChoice = this.#choice;
-      this.#score(this.selected);
-      this.selected = null;
+      await this.#score(this.selected);
     }
   }
 
   /** Plays the bots' turns, a move at a time, until a person's turn or the game's end: showing
-   * the dice a bot holds before it rolls the others. */
+   * the dice a bot holds before it rolls the others, and the box it picks before it scores it. */
   async playBots() {
     while (!this.isOver && this.current.bot !== null) {
       await pause(BOT_PAUSE_MS);
@@ -200,7 +204,9 @@ export class Play {
         }
         await this.#roll();
       } else {
-        this.#score(next.score);
+        this.selected = next.score;
+        await pause(BOT_PAUSE_MS);
+        await this.#score(next.score);
       }
     }
   }
@@ -234,10 +240,22 @@ export class Play {
     return banner && { ...banner, player };
   }
 
-  /** Scores the dice in a box, and shows the next turn: its player's card, and no die held. */
-  #score(category: Category) {
+  /** Scores the dice in a box, and shows the next turn after a pause: its player's card, and no
+   * die held. */
+  async #score(category: Category) {
+    const { current, turn } = this.state;
+    const points = this.choices[category]!;
     this.#move(() => this.#game.score(category));
+    this.selected = null;
+    if (!this.error) {
+      // The box filled, but still the turn it was scored in
+      this.scored = { category, points };
+      this.#shown = { game: this.#game, state: { ...this.#game.state(), current, turn } };
+      await pause(SCORED_PAUSE_MS);
+      this.scored = null;
+    }
     this.#update();
+    this.#lastChoice = null;
     this.banner = null;
     this.picked = null;
     this.held = [...NONE_HELD];

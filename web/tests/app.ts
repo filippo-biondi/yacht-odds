@@ -7,6 +7,9 @@ import { expect, type Locator, type Page } from '@playwright/test';
  * the bonus, 2 bytes each. */
 const STATES = 2 ** 20;
 
+/** As long as a box scored shows before the next turn. */
+const SCORED_PAUSE_MS = 1000;
+
 /** Longer than any round of bots takes. */
 const ROUND_MS = 120_000;
 
@@ -55,11 +58,17 @@ export function openBoxes(page: Page): Locator {
   return page.locator('.cell.offered');
 }
 
+/** Scores the dice in a box, and lets the next turn begin. */
+export async function scoreIn(page: Page, box: Locator) {
+  await box.click();
+  await mainButton(page).click();
+  await page.clock.runFor(SCORED_PAUSE_MS);
+}
+
 /** Plays the person's turn, scoring its first roll in the first box open. */
 export async function playTurn(page: Page) {
   await mainButton(page).click();
-  await openBoxes(page).first().click();
-  await mainButton(page).click();
+  await scoreIn(page, openBoxes(page).first());
 }
 
 /** Lets the bots play until it's the person's turn again, or the game is over. */
