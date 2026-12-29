@@ -56,11 +56,10 @@ fn each_open_box_has_its_odds() {
     let mut game = Game::new(vec![Player::new("Ann", None)], || Six);
     let odds = box_odds(&game, [false; 5]);
     assert_eq!(odds.len(), 13);
-    assert_eq!(odds[12].category, Chance);
-    assert!(odds[12].chance_holding.is_sure());
+    assert!(odds[&Chance].holding.is_sure());
     // Holding all five, the odds are of the dice as they are: each made or not
     game.roll([false; 5]).expect("the first roll");
-    for chance in box_odds(&game, [true; 5]) {
-        assert_eq!(chance.chance_holding.out_of, 1, "{chance:?}");
+    for odds in box_odds(&game, [true; 5]).values() {
+        assert_eq!(odds.holding.out_of, 1, "{odds:?}");
     }
 }

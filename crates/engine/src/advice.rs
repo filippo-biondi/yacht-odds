@@ -8,7 +8,7 @@ use serde::Serialize;
 
 use crate::HoldIndex;
 use crate::analysis::{Analysis, ValuedDecision};
-use crate::odds::{BoxChance, BoxOdds, Chance};
+use crate::odds::{BoxOdds, CardOdds, Chance};
 use crate::solver::StateValues;
 
 /// What perfect play makes of where the turn is.
@@ -56,11 +56,11 @@ pub fn valued(
     Ok(analysis.valued(&game.turn(), decision))
 }
 
-/// Each open box's chance of being made this turn, holding these dice by their place, in the
-/// card's order. With all five dice held, rolling none, whether the dice make each box as they are.
-pub fn box_odds(game: &Game, held: Held) -> Vec<BoxChance> {
+/// The odds of each open box this turn, holding these dice by their place. With all five dice held,
+/// rolling none, whether the dice make each box as they are.
+pub fn box_odds(game: &Game, held: Held) -> BTreeMap<Category, BoxOdds> {
     let card = &game.current().card;
-    let odds = BoxOdds::new(card);
+    let odds = CardOdds::new(card);
     let state = game.turn();
     let (state, hold) = match HoldIndex::of_turn(&state, held) {
         Some(hold) => (state, hold),
@@ -77,30 +77,31 @@ pub fn box_odds(game: &Game, held: Held) -> Vec<BoxChance> {
         }
     };
     let open = Category::all().filter(|&category| card.is_open(category));
-    open.map(|category| odds.chance(category, &state, hold))
+    open.map(|category| (category, odds.of_box(category, &state, hold)))
         .collect()
 }
 
-/// A chance of the upper bonus, from 0 to 1.
+/// How likely the upper bonus is won, from 0 to 1: an average over the turns to come, so not a
+/// count of the ways the dice can fall.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(feature = "web", derive(tsify::Tsify))]
-pub struct BonusChance {
-    /// Rolling with the dice held now, and playing perfectly after it.
+pub struct BonusOdds {
+    /// Holding the dice held now, and playing perfectly after the roll.
     pub holding: f64,
-    /// Playing perfectly from here.
+    /// Playing perfectly from here, which is for points: not for the bonus alone.
     pub perfect: f64,
 }
 
-/// The chance of the upper bonus for whoever is playing, holding these dice by their place.
-pub fn bonus_chance(game: &Game, held: Held, values: &StateValues) -> Result<BonusChance, Refusal> {
+/// The odds of the upper bonus for whoever is playing, holding these dice by their place.
+pub fn bonus_odds(game: &Game, held: Held, values: &StateValues) -> Result<BonusOdds, Refusal> {
     // A full card has no turn to analyse
     if game.is_over() {
         return Err(Refusal::Over);
     }
     let analysis = Analysis::new(values, &game.current().card);
     let turn = game.turn();
-    Ok(BonusChance {
+    Ok(BonusOdds {
         holding: analysis.bonus_chance_holding(&turn, held),
         perfect: analysis.bonus_chance(&turn),
     })

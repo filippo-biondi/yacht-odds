@@ -1,10 +1,10 @@
 <script lang="ts">
   import { flip } from 'svelte/animate';
   import { prefersReducedMotion } from 'svelte/motion';
-  import { aimFor, percentage } from './advice';
+  import { aimFor } from './advice';
   import Bar from './Bar.svelte';
   import { BOX_NAMES, LOWER, SHORT_NAMES, UPPER } from './boxes';
-  import type { BoxChance, Category } from './engine';
+  import type { BoxOdds, Category, Chance } from './engine';
   import { settings } from './settings.svelte';
   import type { Play } from './play.svelte';
 
@@ -59,21 +59,22 @@
   }
 
   /** A box's odds, on the card being played: but for Chance, which is always sure. */
-  function oddsOf(category: Category): BoxChance | undefined {
+  function oddsOf(category: Category): BoxOdds | undefined {
     if (!settings.odds || !live || category === 'chance') return undefined;
-    return play.odds.find((chance) => chance.category === category);
+    return play.odds[category];
+  }
+
+  function inPercent(chance: Chance): string {
+    return `${Math.round(chance * 100)}%`;
   }
 
   /** Odds in figures, as "27%", or "3+ · 27%" for three of an upper box's face or more. */
-  function inFigures({ chanceHolding, atLeast }: BoxChance): string {
-    const percent = `${Math.round(percentage(chanceHolding))}%`;
-    return atLeast === null ? percent : `${atLeast}+ · ${percent}`;
+  function inFigures({ holding, atLeast }: BoxOdds): string {
+    return atLeast === null ? inPercent(holding) : `${atLeast}+ · ${inPercent(holding)}`;
   }
 
-  /** The chance of the upper bonus, on the card being played, until it's won. */
-  const bonus = $derived(
-    settings.odds && live && totals.upperBonus === 0 ? play.bonusChance : null,
-  );
+  /** The odds of the upper bonus, on the card being played, until it's won. */
+  const bonus = $derived(settings.odds && live && totals.upperBonus === 0 ? play.bonusOdds : null);
 
   /** What a player's column says in a box: their score, or the points on offer to them. */
   function pointsOf(place: number, category: Category): number | undefined {
@@ -95,12 +96,12 @@
 {/snippet}
 
 <!-- The odds with the dice held, and a tick at better ones -->
-{#snippet odds(holding: number, better: number)}
-  <Bar percent={holding} tick={better > holding ? better : undefined} />
+{#snippet bar(holding: Chance, better: Chance)}
+  <Bar percent={holding * 100} tick={better > holding ? better * 100 : undefined} />
 {/snippet}
 
 {#snippet cell(category: Category)}
-  {const chance = $derived(oddsOf(category))}
+  {const odds = $derived(oddsOf(category))}
   {const aim = $derived(aimOf(category))}
   {const selected = $derived(live && play.selected === category)}
   <button
@@ -122,7 +123,7 @@
       <span class="long">{BOX_NAMES[category]}</span>
       <span class="short">{SHORT_NAMES[category]}</span>
     </span>
-    {#if chance && tall}<span class="figures numbers">{inFigures(chance)}</span>{/if}
+    {#if odds && tall}<span class="figures numbers">{inFigures(odds)}</span>{/if}
     <span class="points">
       {#if category === 'yacht' && totals.yachtBonus > 0}
         <span class="yacht-bonus numbers">+{totals.yachtBonus}</span>
@@ -137,9 +138,9 @@
         {Math.round(aim)}%
       </span>
     {/if}
-    {#if chance}
+    {#if odds}
       <!-- With a tick at what the best dice to hold for it give -->
-      {@render odds(percentage(chance.chanceHolding), percentage(chance.bestChance))}
+      {@render bar(odds.holding, odds.best)}
     {/if}
   </button>
 {/snippet}
@@ -153,14 +154,14 @@
     <div class={{ cell: true, bonus: totals.upperBonus === 0, scored: totals.upperBonus > 0 }}>
       <span class="name">Bonus <small class="numbers">{totals.upper}/63</small></span>
       {#if bonus && tall}
-        <span class="figures numbers">{Math.round(bonus.holding * 100)}%</span>
+        <span class="figures numbers">{inPercent(bonus.holding)}</span>
       {/if}
       <span class="points">
         {@render scores((place) => play.totals[place].upperBonus || undefined)}
       </span>
       {#if bonus}
         <!-- With a tick at what playing perfectly gives -->
-        {@render odds(bonus.holding * 100, bonus.perfect * 100)}
+        {@render bar(bonus.holding, bonus.perfect)}
       {/if}
     </div>
   </div>

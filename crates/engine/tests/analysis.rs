@@ -103,13 +103,12 @@ fn rolling_the_fifth_alike_is_as_lucky_as_one_in_six() {
     assert!(luck.points > 0.0, "{luck:?}");
     // Only the Yacht does as well, in the 6^4 ways the four held fall
     assert_eq!(
-        luck.as_good,
+        luck.chance,
         Chance {
             ways: 1296,
             out_of: 7776
         }
     );
-    assert!(luck.as_bad.is_sure());
 }
 
 #[test]
@@ -118,24 +117,18 @@ fn a_yacht_on_the_first_roll_is_as_lucky_as_a_turn_gets() {
     let first = analysis.roll_luck(&TurnState::Start, HoldIndex::NOTHING, &Dice::new([Five; 5]));
     let luck = analysis.turn_luck(&[first]);
     assert!((luck.points - first.points).abs() < 1e-12);
-    assert!(luck.as_bad.is_sure());
     // Only the turns that end in a Yacht, of any face, do as well
     let endings = analysis.endings(&TurnState::Start);
     let yachts: u64 = Face::ALL
         .iter()
         .map(|&face| endings.chance(&Dice::new([face; 5])).ways)
         .sum();
-    assert_eq!(luck.as_good.ways, yachts);
+    assert_eq!(luck.chance.ways, yachts);
 }
 
 #[test]
 fn a_turn_without_luck_lies_between_the_luckiest_and_the_unluckiest() {
     let luck = Analysis::new(&VALUES, &midgame()).turn_luck(&[]);
     assert_eq!(luck.points, 0.0);
-    assert!(
-        !luck.as_good.is_sure() && !luck.as_bad.is_sure(),
-        "{luck:?}"
-    );
-    // Each way does as well, better or worse
-    assert!(luck.as_good.ways + luck.as_bad.ways >= luck.as_good.out_of);
+    assert!(luck.chance.ways > 0 && !luck.chance.is_sure(), "{luck:?}");
 }

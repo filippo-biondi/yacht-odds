@@ -1,6 +1,6 @@
 // The banner of a lucky or unlucky roll, in words.
 
-import type { Chance, Luck } from './engine';
+import type { Luck } from './engine';
 
 // A roll has a banner when it both matters and is rare: about once a game when lucky, and every other
 // game when not. By the points alone, missing a Yacht five times in six would be bad luck.
@@ -20,30 +20,17 @@ export interface Banner {
 }
 
 /** The banner of a roll by its luck: none for most. */
-export function bannerFor({ points, asGood, asBad }: Luck): Banner | null {
-  if (points >= LUCKY && isRare(asGood)) {
-    const detail = `+${points.toFixed(1)} points · ${odds(asGood)} as good`;
+export function bannerFor({ points, chance }: Luck): Banner | null {
+  if (chance > RARE) return null;
+  // Two digits, however rare: 17%, 3.1%, or 0.077% for a Yacht on the first roll
+  const percent = `${(chance * 100).toPrecision(2)}%`;
+  if (points >= LUCKY) {
+    const detail = `+${points.toFixed(1)} points · ${percent} chance`;
     return { lucky: true, title: 'Lucky roll!', detail };
   }
-  if (points <= -UNLUCKY && isRare(asBad)) {
-    const detail = `−${(-points).toFixed(1)} points · ${odds(asBad)} as bad`;
+  if (points <= -UNLUCKY) {
+    const detail = `−${(-points).toFixed(1)} points · ${percent} chance`;
     return { lucky: false, title: 'Unlucky roll', detail };
   }
   return null;
-}
-
-function isRare({ ways, outOf }: Chance): boolean {
-  return ways / outOf <= RARE;
-}
-
-/** A chance as people say it: "1 in 32", or "5 in 6" when it's a simple one, else in percent. */
-function odds({ ways, outOf }: Chance): string {
-  const common = greatestDivisor(ways, outOf);
-  if (outOf / common <= 36) return `${ways / common} in ${outOf / common}`;
-  if (ways / outOf <= 0.1) return `1 in ${Math.round(outOf / ways)}`;
-  return `${Math.round((ways / outOf) * 100)}%`;
-}
-
-function greatestDivisor(one: number, other: number): number {
-  return other === 0 ? one : greatestDivisor(other, one % other);
 }

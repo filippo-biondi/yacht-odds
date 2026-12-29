@@ -12,14 +12,11 @@ use crate::numbered::HandIndex;
 use crate::play::BestPlay;
 use crate::rolls::ROLLS;
 
-/// A chance, as so many ways out of all the ways the dice can fall.
+/// A chance, as so many ways out of all the ways the dice can fall. The app gets it as a number
+/// from 0 to 1.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
-#[cfg_attr(
-    feature = "web",
-    derive(tsify::Tsify),
-    tsify(hashmap_as_object, missing_as_null)
-)]
+#[serde(into = "f64")]
+#[cfg_attr(feature = "web", derive(tsify::Tsify), tsify(type = "number"))]
 pub struct Chance {
     pub ways: u64,
     pub out_of: u64,
@@ -34,6 +31,12 @@ impl Chance {
     /// Whether every way makes it: exact, the counts being whole numbers.
     pub fn is_sure(self) -> bool {
         self.ways == self.out_of
+    }
+}
+
+impl From<Chance> for f64 {
+    fn from(chance: Chance) -> f64 {
+        chance.value()
     }
 }
 
@@ -127,8 +130,7 @@ fn chance(ways: f64, rolls: usize) -> Chance {
     }
 }
 
-/// A box's chance of being made this turn, playing for it alone: holding the dice held now, and
-/// holding what makes it likeliest. For an upper box, how many of its face that means.
+/// How likely a box is made this turn, playing for it alone.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(
@@ -136,25 +138,27 @@ fn chance(ways: f64, rolls: usize) -> Chance {
     derive(tsify::Tsify),
     tsify(hashmap_as_object, missing_as_null)
 )]
-pub struct BoxChance {
-    pub category: Category,
-    pub chance_holding: Chance,
-    pub best_chance: Chance,
+pub struct BoxOdds {
+    /// Holding the dice held now.
+    pub holding: Chance,
+    /// Holding what makes it likeliest.
+    pub best: Chance,
+    /// For an upper box, how many of its face make it.
     pub at_least: Option<u16>,
 }
 
 /// How likely each open box of a card is made this turn. An upper box is made by at least three
 /// of its face, as the bonus needs, or four or five once three are held; a lower box, by dice the
 /// card can score in it for points, so a Yacht as a Joker only where the Joker may go.
-pub struct BoxOdds {
+pub struct CardOdds {
     /// For each open box, its goals, the easiest first: at least 3, 4 and 5 of its face for an
     /// upper box, being made for a lower one.
     goals: BTreeMap<Category, Vec<Goal>>,
 }
 
-impl BoxOdds {
+impl CardOdds {
     /// Counts the goals of each open box of a card.
-    pub fn new(card: &ScoreCard) -> BoxOdds {
+    pub fn new(card: &ScoreCard) -> CardOdds {
         let state = State::of(card);
         let goals = |category| match category {
             Category::Upper(face) => [3, 4, 5]
@@ -163,23 +167,22 @@ impl BoxOdds {
             _ => vec![Goal::new(Target::Made { category, state })],
         };
         let open = Category::all().filter(|&category| card.is_open(category));
-        BoxOdds {
+        CardOdds {
             goals: open.map(|category| (category, goals(category))).collect(),
         }
     }
 
-    /// The chance of making an open box this turn from where it is, holding these dice: of the box's
-    /// goals, the first the dice held don't make for sure, or the last if they make even that.
-    pub fn chance(&self, category: Category, state: &TurnState, held: HoldIndex) -> BoxChance {
+    /// The odds of an open box this turn from where it is, holding these dice: of the box's goals,
+    /// the first the dice held don't make for sure, or the last if they make even that.
+    pub fn of_box(&self, category: Category, state: &TurnState, held: HoldIndex) -> BoxOdds {
         let goals = &self.goals[&category];
         let not_sure = goals
             .iter()
             .find(|goal| !goal.chance_holding(state, held).is_sure());
         let goal = not_sure.unwrap_or_else(|| goals.last().expect("a box has a goal"));
-        BoxChance {
-            category,
-            chance_holding: goal.chance_holding(state, held),
-            best_chance: goal.chance(state),
+        BoxOdds {
+            holding: goal.chance_holding(state, held),
+            best: goal.chance(state),
             at_least: goal.target().at_least(),
         }
     }

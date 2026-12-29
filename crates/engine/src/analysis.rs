@@ -33,9 +33,7 @@ pub struct ValuedDecision {
     pub expected: f64,
 }
 
-/// How lucky a roll or a turn was: how many points of final score expected it gained or lost, and
-/// of the ways the dice could fall, those that do as well or better, and those that do as badly or
-/// worse.
+/// How lucky a roll or a turn was.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(
@@ -44,9 +42,10 @@ pub struct ValuedDecision {
     tsify(hashmap_as_object, missing_as_null)
 )]
 pub struct Luck {
+    /// The points of final score expected that it gained, or lost if negative.
     pub points: f64,
-    pub as_good: Chance,
-    pub as_bad: Chance,
+    /// The chance of one as lucky: as good or better if it gained, as bad or worse if it lost.
+    pub chance: Chance,
 }
 
 impl<'a> Analysis<'a> {
@@ -245,26 +244,21 @@ impl<'a> Analysis<'a> {
 /// The luck of gaining these points, against what else could have been gained, each in so many of
 /// all the ways.
 fn luck_among(points: f64, others: impl Iterator<Item = (f64, u64)>, out_of: u64) -> Luck {
-    let (mut as_good, mut as_bad) = (0, 0);
-    for (gained, ways) in others {
-        // Within rounding of the values, gaining the same counts as both
-        if gained >= points - 1e-9 {
-            as_good += ways;
+    // Within rounding of the values, gaining the same is as lucky
+    let as_lucky = |gained: f64| {
+        if points >= 0.0 {
+            gained >= points - 1e-9
+        } else {
+            gained <= points + 1e-9
         }
-        if gained <= points + 1e-9 {
-            as_bad += ways;
-        }
-    }
+    };
+    let ways = others
+        .filter(|&(gained, _)| as_lucky(gained))
+        .map(|(_, ways)| ways)
+        .sum();
     Luck {
         points,
-        as_good: Chance {
-            ways: as_good,
-            out_of,
-        },
-        as_bad: Chance {
-            ways: as_bad,
-            out_of,
-        },
+        chance: Chance { ways, out_of },
     }
 }
 
@@ -411,8 +405,8 @@ mod tests {
         for outcome in ROLLS.outcomes(held) {
             let luck = luck(&ROLLS.hands[outcome.hand_index]);
             average += f64::from(outcome.ways) * luck.points / 7776.0;
-            // Each way does as well, better or worse
-            assert!(luck.as_good.ways + luck.as_bad.ways >= 7776, "{luck:?}");
+            // The dice themselves are as lucky
+            assert!(luck.chance.ways >= u64::from(outcome.ways), "{luck:?}");
         }
         average
     }

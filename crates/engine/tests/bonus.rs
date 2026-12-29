@@ -1,4 +1,4 @@
-use engine::advice::bonus_chance;
+use engine::advice::bonus_odds;
 use engine::analysis::Analysis;
 use engine::state::State;
 use game::Face::*;
@@ -47,18 +47,18 @@ fn the_dice_held_move_the_chance() {
     let mut game = Game::new(vec![Player::new("Ann", None)], || {
         first.next().unwrap_or(Six)
     });
-    let chance = |game: &Game, held| bonus_chance(game, held, &VALUES).expect("a turn");
-    let start = chance(&game, [false; 5]);
+    let odds = |game: &Game, held| bonus_odds(game, held, &VALUES).expect("a turn");
+    let start = odds(&game, [false; 5]);
     assert_eq!(start.holding, start.perfect, "nothing to hold yet");
 
     game.roll([false; 5]).expect("the first roll");
-    let sixes = chance(&game, [true, true, true, false, false]);
-    let others = chance(&game, [false, false, false, true, true]);
+    let sixes = odds(&game, [true, true, true, false, false]);
+    let others = odds(&game, [false, false, false, true, true]);
     assert!(start.perfect < sixes.perfect, "{start:?} {sixes:?}");
     assert_eq!(sixes.holding, sixes.perfect, "perfect play's hold");
     assert!(others.holding < sixes.holding, "{others:?} {sixes:?}");
     // Holding all five is scoring them as they are, which loses the rolls left
-    let all = chance(&game, [true; 5]);
+    let all = odds(&game, [true; 5]);
     assert!(all.holding < all.perfect, "{all:?}");
 }
 

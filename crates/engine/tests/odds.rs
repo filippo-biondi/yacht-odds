@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 
 use engine::HoldIndex;
-use engine::odds::{BoxOdds, Goal, Target};
+use engine::odds::{CardOdds, Goal, Target};
 use engine::state::State;
 use game::Category::*;
 use game::Face::*;
@@ -71,18 +71,18 @@ fn card(filled: &[(Category, u16)]) -> ScoreCard {
 
 #[test]
 fn the_yacht_box_is_as_likely_as_five_alike_and_chance_is_sure() {
-    let odds = BoxOdds::new(&ScoreCard::default());
-    let yacht = odds.chance(Yacht, &TurnState::Start, HoldIndex::NOTHING);
+    let odds = CardOdds::new(&ScoreCard::default());
+    let yacht = odds.of_box(Yacht, &TurnState::Start, HoldIndex::NOTHING);
     assert_eq!(
-        yacht.chance_holding,
+        yacht.holding,
         Goal::new(made_on_an_empty_card(Yacht)).chance(&TurnState::Start)
     );
     assert_eq!(yacht.at_least, None);
-    let chance_box = odds.chance(Chance, &TurnState::Start, HoldIndex::NOTHING);
-    assert!(chance_box.chance_holding.is_sure());
+    let chance_box = odds.of_box(Chance, &TurnState::Start, HoldIndex::NOTHING);
+    assert!(chance_box.holding.is_sure());
     // Nothing is held yet: an upper box aims at the bonus's three
     assert_eq!(
-        odds.chance(Upper(Six), &TurnState::Start, HoldIndex::NOTHING)
+        odds.of_box(Upper(Six), &TurnState::Start, HoldIndex::NOTHING)
             .at_least,
         Some(3)
     );
@@ -90,18 +90,18 @@ fn the_yacht_box_is_as_likely_as_five_alike_and_chance_is_sure() {
 
 #[test]
 fn three_of_a_face_held_aim_an_upper_box_at_four() {
-    let odds = BoxOdds::new(&ScoreCard::default());
+    let odds = CardOdds::new(&ScoreCard::default());
     let dice = Dice::new([Six, Six, Two, Six, Five]);
-    let sixes = odds.chance(Upper(Six), &rolled(&dice, 2), held(&[Six, Six, Six]));
+    let sixes = odds.of_box(Upper(Six), &rolled(&dice, 2), held(&[Six, Six, Six]));
     assert_eq!(sixes.at_least, Some(4));
     // Two dice rolled twice, for one more 6: all but the 5 × 5 × 5 × 5 ways with none
     assert_eq!(
-        sixes.chance_holding.ways * 1296,
-        sixes.chance_holding.out_of * (1296 - 625)
+        sixes.holding.ways * 1296,
+        sixes.holding.out_of * (1296 - 625)
     );
     // Holding none of them, it's back to three
     assert_eq!(
-        odds.chance(Upper(Six), &rolled(&dice, 2), HoldIndex::NOTHING)
+        odds.of_box(Upper(Six), &rolled(&dice, 2), HoldIndex::NOTHING)
             .at_least,
         Some(3)
     );
@@ -111,18 +111,18 @@ fn three_of_a_face_held_aim_an_upper_box_at_four() {
 fn a_yacht_makes_a_lower_box_only_where_the_joker_may_go() {
     let yacht = Dice::new([Six; 5]);
     // Its upper box open, the Joker must go there
-    let odds = BoxOdds::new(&card(&[(Yacht, 50)]));
+    let odds = CardOdds::new(&card(&[(Yacht, 50)]));
     assert_eq!(
-        odds.chance(FullHouse, &rolled(&yacht, 0), HoldIndex::NOTHING)
-            .chance_holding
+        odds.of_box(FullHouse, &rolled(&yacht, 0), HoldIndex::NOTHING)
+            .holding
             .ways,
         0
     );
     // Filled, it goes in a lower box at full points
-    let odds = BoxOdds::new(&card(&[(Yacht, 50), (Upper(Six), 24)]));
+    let odds = CardOdds::new(&card(&[(Yacht, 50), (Upper(Six), 24)]));
     assert_eq!(
-        odds.chance(FullHouse, &rolled(&yacht, 0), HoldIndex::NOTHING)
-            .chance_holding
+        odds.of_box(FullHouse, &rolled(&yacht, 0), HoldIndex::NOTHING)
+            .holding
             .ways,
         1
     );
@@ -130,10 +130,10 @@ fn a_yacht_makes_a_lower_box_only_where_the_joker_may_go() {
 
 #[test]
 fn a_chance_and_a_goal_say_what_they_are_about() {
-    let odds = BoxOdds::new(&ScoreCard::default());
+    let odds = CardOdds::new(&ScoreCard::default());
     let dice = Dice::new([Two, Two, Two, Five, One]);
-    let twos = odds.chance(Upper(Two), &rolled(&dice, 1), held(&[Two, Two, Two]));
-    assert_eq!((twos.category, twos.at_least), (Upper(Two), Some(4)));
+    let twos = odds.of_box(Upper(Two), &rolled(&dice, 1), held(&[Two, Two, Two]));
+    assert_eq!(twos.at_least, Some(4));
     let goal = Goal::new(Target::AtLeast {
         face: Two,
         count: 4,
@@ -147,6 +147,6 @@ fn a_chance_and_a_goal_say_what_they_are_about() {
     );
     assert_eq!(
         goal.chance_holding(&rolled(&dice, 1), held(&[Two, Two, Two])),
-        twos.chance_holding
+        twos.holding
     );
 }

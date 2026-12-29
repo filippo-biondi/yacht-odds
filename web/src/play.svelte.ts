@@ -6,8 +6,8 @@ import {
   Game,
   rollLuck,
   type Advice,
-  type BonusChance,
-  type BoxChance,
+  type BonusOdds,
+  type BoxOdds,
   type Category,
   type Decision,
   type Dice,
@@ -69,12 +69,12 @@ export class Play {
   );
   /** How likely each open box is this turn, holding the dice held: none on a bot's turn, or with no
    * roll left. */
-  readonly odds: BoxChance[] = $derived.by(() =>
-    this.isPersonsTurn && this.rollsLeft > 0 ? this.#shown.game.boxOdds([...this.held]) : [],
+  readonly odds: Partial<Record<Category, BoxOdds>> = $derived.by(() =>
+    this.isPersonsTurn && this.rollsLeft > 0 ? this.#shown.game.boxOdds([...this.held]) : {},
   );
-  /** The person's chance of the upper bonus, holding the dice held: none on a bot's turn. */
-  readonly bonusChance: BonusChance | null = $derived.by(() =>
-    this.isPersonsTurn ? this.#shown.game.bonusChance([...this.held], this.#values) : null,
+  /** The person's odds of the upper bonus, holding the dice held: none on a bot's turn. */
+  readonly bonusOdds: BonusOdds | null = $derived.by(() =>
+    this.isPersonsTurn ? this.#shown.game.bonusOdds([...this.held], this.#values) : null,
   );
   /** Perfect play's advice for the person to move, holding the dice they hold: none on a bot's
    * turn, or with the hints off. */

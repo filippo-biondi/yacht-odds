@@ -1,10 +1,11 @@
 //! A game, as the app plays it: its moves, where it is and what has happened, to show and to save,
 //! typed as the game's and the engine's own types.
 
+use std::collections::BTreeMap;
+
 use engine::HoldIndex;
-use engine::advice::{Advice, BonusChance, advice, bonus_chance, box_odds, valued};
+use engine::advice::{Advice, BonusOdds, advice, bonus_odds, box_odds, valued};
 use engine::analysis::{Analysis, Luck, ValuedDecision};
-use engine::odds::BoxChance;
 use engine::review::{TurnReview, review};
 use game::{
     Bot, Category, Decision, Dice, Face, Game, GameLog, GameState, Held, Player, ScoreCard, Totals,
@@ -109,8 +110,7 @@ impl WebGame {
     /// Each box the dice on the table may go in, with the points they score there.
     #[wasm_bindgen(unchecked_return_type = "Partial<Record<Category, number>>")]
     pub fn choices(&self) -> Result<JsValue, JsError> {
-        let plain = serde_wasm_bindgen::Serializer::json_compatible();
-        Ok(self.game.choices().serialize(&plain)?)
+        by_box(&self.game.choices())
     }
 
     /// Perfect play's advice for the turn at hand, holding these dice by their place.
@@ -132,25 +132,24 @@ impl WebGame {
         Ok(valued(&self.game, decision.to_rust()?, values)?.into_ts()?)
     }
 
-    /// Each open box's chance of being made this turn, holding these dice by their place, in the
-    /// card's order.
-    #[wasm_bindgen(js_name = boxOdds)]
+    /// The odds of each open box this turn, holding these dice by their place.
+    #[wasm_bindgen(js_name = boxOdds, unchecked_return_type = "Partial<Record<Category, BoxOdds>>")]
     pub fn box_odds(
         &self,
         #[wasm_bindgen(unchecked_param_type = "Held")] held: JsValue,
-    ) -> Result<Vec<Ts<BoxChance>>, JsError> {
-        each(&box_odds(&self.game, dice_held(held)?))
+    ) -> Result<JsValue, JsError> {
+        by_box(&box_odds(&self.game, dice_held(held)?))
     }
 
-    /// The chance of the upper bonus for whoever is playing, holding these dice by their place.
-    #[wasm_bindgen(js_name = bonusChance)]
-    pub fn bonus_chance(
+    /// The odds of the upper bonus for whoever is playing, holding these dice by their place.
+    #[wasm_bindgen(js_name = bonusOdds)]
+    pub fn bonus_odds(
         &self,
         #[wasm_bindgen(unchecked_param_type = "Held")] held: JsValue,
         values: &Values,
-    ) -> Result<Ts<BonusChance>, JsError> {
-        let chance = bonus_chance(&self.game, dice_held(held)?, values)?;
-        Ok(chance.into_ts()?)
+    ) -> Result<Ts<BonusOdds>, JsError> {
+        let odds = bonus_odds(&self.game, dice_held(held)?, values)?;
+        Ok(odds.into_ts()?)
     }
 
     /// Each turn so far gone over, in order, the one in play last as far as it went, by perfect
@@ -196,6 +195,12 @@ fn each<T: Tsify + Serialize>(values: &[T]) -> Result<Vec<Ts<T>>, JsError> {
         each.push(value.into_ts()?);
     }
     Ok(each)
+}
+
+/// A value for each of some boxes, as a plain object by the boxes' names.
+fn by_box<T: Serialize>(values: &BTreeMap<Category, T>) -> Result<JsValue, JsError> {
+    let plain = serde_wasm_bindgen::Serializer::json_compatible();
+    Ok(values.serialize(&plain)?)
 }
 
 /// The dice held, by their place on the table, from five booleans.

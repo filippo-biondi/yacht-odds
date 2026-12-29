@@ -127,7 +127,7 @@ fn the_advice_is_where_the_turn_is() {
     let expected = field(&valued.js_value(), "expected").as_f64();
     let scores = game.choices().expect("choices");
     assert_eq!(expected, field(&scores, "chance").as_f64());
-    let bonus = game.bonus_chance(plain(NONE_HELD), &values);
+    let bonus = game.bonus_odds(plain(NONE_HELD), &values);
     let bonus = json(&bonus.expect("a chance").js_value());
     assert_eq!(bonus, r#"{"holding":0,"perfect":0}"#);
     // What the dice score in each box
@@ -138,24 +138,18 @@ fn the_advice_is_where_the_turn_is() {
 fn each_open_box_has_its_odds() {
     let mut game = WebGame::new(players(r#"[{"name": "Ann", "bot": null}]"#)).expect("a player");
     let odds = game.box_odds(plain(NONE_HELD)).expect("odds");
-    assert_eq!(odds.len(), 13, "every box is open");
+    let odds = Object::from(odds);
+    assert_eq!(Object::keys(&odds).length(), 13, "every box is open");
     // Chance is made whatever the dice
-    let chance = odds[12].js_value();
-    assert_eq!(
-        field(&chance, "category").as_string().as_deref(),
-        Some("chance")
-    );
-    let holding = field(&chance, "chanceHolding");
-    assert_eq!(
-        field(&holding, "ways").as_f64(),
-        field(&holding, "outOf").as_f64()
-    );
+    let chance = field(&odds, "chance");
+    assert_eq!(json(&chance), r#"{"holding":1,"best":1,"atLeast":null}"#);
     // Holding all five, the odds are of the dice as they are: each made or not
     game.roll(plain(NONE_HELD)).expect("the first roll");
     let all_held = plain("[true, true, true, true, true]");
-    for chance in game.box_odds(all_held).expect("odds") {
-        let holding = field(&chance.js_value(), "chanceHolding");
-        assert_eq!(field(&holding, "outOf").as_f64(), Some(1.0));
+    let odds = Object::from(game.box_odds(all_held).expect("odds"));
+    for odds in Object::values(&odds) {
+        let holding = field(&odds, "holding").as_f64();
+        assert!(holding == Some(0.0) || holding == Some(1.0), "{holding:?}");
     }
 }
 
@@ -217,9 +211,9 @@ fn a_roll_is_lucky_from_where_the_turn_was() {
     let before = || ts(r#"{"rolled":{"dice":[6,6,6,6,1],"rollsLeft":1}}"#);
     let sixes = plain("[true,true,true,true,false]");
     let luck = roll_luck(card(), before(), sixes, ts("[6,6,6,6,6]"), &values).expect("its luck");
-    let as_good = field(&luck.js_value(), "asGood");
     // One of the six ways the last die can fall
-    assert_eq!(json(&as_good), r#"{"ways":1296,"outOf":7776}"#);
+    let chance = field(&luck.js_value(), "chance").as_f64();
+    assert_eq!(chance, Some(1.0 / 6.0));
     // Rolling none is no roll
     let all = plain("[true,true,true,true,true]");
     assert!(roll_luck(card(), before(), all, ts("[6,6,6,6,1]"), &values).is_err());
