@@ -108,6 +108,13 @@ Playwright downloads its own browser, once for each version:
 npx playwright install chromium
 ```
 
+## Plans
+
+- **Navigation in the app.** The screens are only variables in `App.svelte`, so the
+  browser's Back button leaves the site, even from a game's review. The screen should
+  be in the address, as `#review`: after a `#`, since GitHub Pages serves only real
+  files. To do before the app gets many more screens.
+
 ## License
 
 [GPL-3.0-or-later](LICENSE).
