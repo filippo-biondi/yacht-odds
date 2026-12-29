@@ -7,7 +7,7 @@ use game::{Category, Dice, Held, TurnState};
 use crate::numbered::{ByHand, HandIndex, HoldIndex};
 use crate::odds::Chance;
 use crate::rolls::ROLLS;
-use crate::solver::{StateValues, Turn};
+use crate::solver::{SolvedTurn, StateValues};
 use crate::state::State;
 
 /// Where perfect play ends the turn: for each hand, the box it scores it in and the ways it ends
@@ -20,7 +20,7 @@ pub struct Endings {
     pub(crate) out_of: u64,
 }
 
-impl Turn {
+impl SolvedTurn {
     /// Where perfect play ends the turn from where it is, out of the 6^(5r) ways the dice of the r
     /// rolls to come can fall.
     pub(crate) fn endings(&self, state: &TurnState) -> Endings {

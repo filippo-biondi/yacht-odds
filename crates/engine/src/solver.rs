@@ -32,7 +32,7 @@ impl StateValues {
         let mut values = StateValues::zeros();
         for states in State::by_filled().into_iter().rev() {
             let solved = solve_each(&states, |state| {
-                let turn = Turn::new(state, &values);
+                let turn = SolvedTurn::new(state, &values);
                 (turn.ev(), turn.bonus_chance(&values))
             });
             for (state, (points, bonus)) in states.into_iter().zip(solved) {
@@ -90,9 +90,9 @@ impl StateValues {
     }
 }
 
-/// One turn of a state, solved: what each hand and each hold is worth in points still to come,
+/// The turn of a state, solved: what each hand and each hold is worth in points still to come,
 /// playing perfectly from there.
-pub struct Turn {
+pub struct SolvedTurn {
     state: State,
     /// The expected values of the hands and holds, played for the most.
     play: BestPlay,
@@ -100,17 +100,17 @@ pub struct Turn {
     best_choice: ByHand<Category>,
 }
 
-impl Turn {
+impl SolvedTurn {
     /// Solves the turn of a state from the values of the states after it: once the last roll is
     /// done, a hand is worth its best box.
-    pub fn new(state: State, values: &StateValues) -> Turn {
+    pub fn new(state: State, values: &StateValues) -> SolvedTurn {
         let mut last = ByHand::filled(0.0);
         let best_choice = ByHand::from_fn(|index| {
             let (category, ev) = best_box(values, state, &ROLLS.hands[index]);
             last[index] = ev;
             category
         });
-        Turn {
+        SolvedTurn {
             state,
             play: BestPlay::new(last),
             best_choice,

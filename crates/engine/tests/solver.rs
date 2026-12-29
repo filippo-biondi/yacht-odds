@@ -1,4 +1,4 @@
-use engine::solver::{StateValues, Turn};
+use engine::solver::{SolvedTurn, StateValues};
 use engine::state::{Boxes, State};
 use game::Category::{self, *};
 use game::ScoreCard;
@@ -19,14 +19,14 @@ fn only_open(open: &[Category]) -> State {
 fn chance_alone_is_worth_five_dice_rolled_for_the_most() {
     // Each die apart: with one roll left a die is worth 3.5; with two, hold 4 to 6, so
     // 15/6 + 3/6 × 3.5 = 4.25; with three, hold 5 and 6: 11/6 + 4/6 × 4.25 = 14/3
-    let turn = Turn::new(only_open(&[Chance]), &StateValues::zeros());
+    let turn = SolvedTurn::new(only_open(&[Chance]), &StateValues::zeros());
     assert!((turn.ev() - 5.0 * 14.0 / 3.0).abs() < 1e-9, "{}", turn.ev());
 }
 
 #[test]
 fn a_yacht_alone_is_worth_fifty_times_its_chance_in_three_rolls() {
     // Holding the most alike, five alike come in 3 rolls 4.6% of the time
-    let turn = Turn::new(only_open(&[Yacht]), &StateValues::zeros());
+    let turn = SolvedTurn::new(only_open(&[Yacht]), &StateValues::zeros());
     assert!(
         (turn.ev() / 50.0 - 0.046_028_643).abs() < 1e-9,
         "{}",

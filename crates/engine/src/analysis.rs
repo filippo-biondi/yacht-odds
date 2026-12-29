@@ -10,14 +10,14 @@ use crate::endings::Endings;
 use crate::numbered::{HandIndex, HoldIndex};
 use crate::odds::Chance;
 use crate::rolls::ROLLS;
-use crate::solver::{StateValues, Turn};
+use crate::solver::{SolvedTurn, StateValues};
 use crate::state::State;
 
 pub struct Analysis<'a> {
     values: &'a StateValues,
     /// The points on the card before the turn.
     total: f64,
-    turn: Turn,
+    turn: SolvedTurn,
 }
 
 /// A decision with its worth: the final score expected after it, playing perfectly.
@@ -55,7 +55,7 @@ impl<'a> Analysis<'a> {
         Analysis {
             values,
             total: f64::from(card.total()),
-            turn: Turn::new(State::of(card), values),
+            turn: SolvedTurn::new(State::of(card), values),
         }
     }
 

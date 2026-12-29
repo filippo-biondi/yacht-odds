@@ -1,7 +1,7 @@
 //! Times the solver: a turn from an empty card, and every state. Run it in release:
 //! `cargo run --release --example bench`.
 
-use engine::solver::{StateValues, Turn};
+use engine::solver::{SolvedTurn, StateValues};
 use engine::state::State;
 use game::ScoreCard;
 use std::time::Instant;
@@ -14,7 +14,7 @@ fn main() {
     let state = State::of(&ScoreCard::default());
     let start = Instant::now();
     for _ in 0..500 {
-        std::hint::black_box(Turn::new(state, &values).ev());
+        std::hint::black_box(SolvedTurn::new(state, &values).ev());
     }
     println!(
         "µs per turn, empty card: {:.1}",
