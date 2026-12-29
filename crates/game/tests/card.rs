@@ -88,12 +88,28 @@ fn totals_the_bonuses() {
     assert_eq!(card.total(), 75 + 35 + 50 + 100);
     let totals = Totals {
         upper: 75,
+        pace: 12,
+        bonus_in_reach: true,
         upper_bonus: 35,
         lower: 50,
         yacht_bonus: 100,
         total: 260,
     };
     assert_eq!(card.totals(), totals);
+}
+
+#[test]
+fn the_pace_for_the_bonus_is_three_of_each_face() {
+    assert_eq!(card(&[]).pace(), 0);
+    assert_eq!(card(&[(Upper(Six), 24), (Chance, 20)]).pace(), 6);
+    assert_eq!(card(&[(Upper(Six), 24), (Upper(Five), 5)]).pace(), -4);
+}
+
+#[test]
+fn the_bonus_is_in_reach_while_five_of_each_face_left_can_make_it() {
+    assert!(card(&[(Upper(Six), 0)]).bonus_in_reach());
+    // 11, and 50 at most in the boxes left
+    assert!(!card(&[(Upper(Six), 6), (Upper(Five), 5)]).bonus_in_reach());
 }
 
 #[test]

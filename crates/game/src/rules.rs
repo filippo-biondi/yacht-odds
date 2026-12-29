@@ -1,15 +1,28 @@
 //! The rules for scoring dice on a card, written once for every way of keeping a card: they depend
-//! only on which boxes are open, and on whether the Yacht box holds 50.
+//! only on which boxes are open, on whether the Yacht box holds 50, and on the upper boxes' sum.
 
-use crate::{Category, Dice};
+use crate::scoring::UPPER_BONUS_THRESHOLD;
+use crate::{Category, Dice, Face};
 
-/// A card as the rules for scoring dice see it: which boxes are open, and whether the Yacht box
-/// holds 50. The rules follow from those two.
+/// A card as the rules for scoring dice see it: which boxes are open, whether the Yacht box holds
+/// 50, and the upper boxes' sum. The rules follow from those three.
 pub trait Rules {
     fn is_open(&self, category: Category) -> bool;
 
     /// Whether the Yacht box holds 50, which earns the Yacht bonuses.
     fn yacht_scored(&self) -> bool;
+
+    /// The sum of the upper boxes, which may stop at the 63 of the upper bonus.
+    fn upper_sum(&self) -> u16;
+
+    /// Whether the upper bonus is won, or can still be, with five of the face of each upper box open.
+    fn bonus_in_reach(&self) -> bool {
+        let open = Face::ALL
+            .into_iter()
+            .filter(|&face| self.is_open(Category::Upper(face)));
+        let most: u16 = open.map(|face| 5 * face.value()).sum();
+        self.upper_sum() + most >= UPPER_BONUS_THRESHOLD
+    }
 
     /// Whether these dice are a Joker: a Yacht once the Yacht box is filled, with 50 or 0.
     fn is_joker(&self, dice: &Dice) -> bool {

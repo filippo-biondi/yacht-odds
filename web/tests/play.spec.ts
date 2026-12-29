@@ -349,16 +349,17 @@ test.describe('on a touch screen', () => {
   });
 });
 
-test('the bonus box shows its chance until it is won', async ({ page }) => {
+test('the bonus box shows its pace until it is won', async ({ page }) => {
   const bonus = page.locator('.cell').filter({ hasText: 'Bonus' });
   await startGame(page, 1);
-  await expect(bonus).toContainText('25%');
-  for (const [name, face] of [
-    [/^Fours/, 4],
-    [/^Fives/, 5],
-    [/^Sixes/, 6],
+  // Five of a number each time, but in Ones, which get none
+  for (const [name, face, pace] of [
+    [/^Ones/, 4, 'on pace'],
+    [/^Fours/, 4, '3 behind'],
+    [/^Fives/, 5, '5 ahead'],
+    [/^Sixes/, 6, '15 ahead'],
   ] as const) {
-    await expect(bonus.locator('.bar')).toBeVisible();
+    await expect(bonus.locator('.pace')).toHaveText(pace);
     await rigDice(page, face);
     await mainButton(page).click();
     await scoreIn(page, page.getByRole('button', { name }));
@@ -366,6 +367,29 @@ test('the bonus box shows its chance until it is won', async ({ page }) => {
   await expect(bonus).toContainText('75/63');
   await expect(bonus.locator('.points')).toHaveText('35');
   await expect(bonus.locator('.figures, .bar')).toHaveCount(0);
+});
+
+test('the bonus box says once the bonus is out of reach', async ({ page }) => {
+  const bonus = page.locator('.cell').filter({ hasText: 'Bonus' });
+  await startGame(page, 1);
+  await rigDice(page, 1);
+  await mainButton(page).click();
+  await scoreIn(page, page.getByRole('button', { name: /^Sixes/ }));
+  await expect(bonus.locator('.pace')).toHaveText('18 behind');
+  await mainButton(page).click();
+  await scoreIn(page, page.getByRole('button', { name: /^Fives/ }));
+  await expect(bonus.locator('.pace')).toHaveText('out of reach');
+  await expect(bonus.locator('.bar')).toHaveCount(0);
+});
+
+test('the bonus box shows its chance with live hints alone', async ({ page }) => {
+  const bonus = page.locator('.cell').filter({ hasText: 'Bonus' });
+  await startGame(page, 1);
+  await expect(bonus).toContainText('25%');
+  await expect(bonus.locator('.bar')).toBeVisible();
+  await chooseHints(page, 'Feedback');
+  await expect(bonus).not.toContainText('25%');
+  await expect(bonus.locator('.bar')).toHaveCount(0);
 });
 
 test('a lucky roll has a banner until the dice are rolled again or scored', async ({ page }) => {

@@ -57,8 +57,8 @@ const STEPS = {
   },
   score: {
     explanation:
-      'The Bonus is 35 extra points, if the boxes above it add up to 63 or more. Its chance was ' +
-      '68% before this turn, and now it is 91%.',
+      'The Bonus is 35 extra points, if the boxes above it add up to 63 or more. Three of each ' +
+      'number are enough, so a fourth six puts you 6 points ahead.',
     task: 'Press Score to fill the box.',
   },
   end: {

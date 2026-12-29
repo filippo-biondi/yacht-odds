@@ -112,7 +112,8 @@
                 {@render example(box, box.points)}
               {/each}
               <HelpCard name="Bonus" points={35} dashed>
-                Extra, if the boxes above add up to 63 or more, as here.
+                Extra, if the boxes above add up to 63 or more. That is three of each number: you
+                see if you are ahead or behind.
               </HelpCard>
               {#each LOWER_BOXES as box (box.name)}
                 {@render example(box, box.points)}
@@ -182,13 +183,14 @@
                 {#snippet shown()}<span class="words">Expect 254.6</span>{/snippet}
                 The final score you will get on average, if you follow the hints from now on.
               </HelpCard>
-              <HelpCard name="Above the dice">
-                {#snippet shown()}<span class="words">Best: hold 6 6</span>{/snippet}
-                The best move with these dice.
+              <HelpCard name="On the Bonus">
+                {#snippet shown()}<span class="odds">68%<Bar percent={68} /></span>{/snippet}
+                Your chance of getting the 35 extra points, if you follow the hints after this move.
               </HelpCard>
-              <HelpCard name="Next to it">
-                {#snippet shown()}<span class="words">yours −4.5</span>{/snippet}
-                The points you would lose, on average, by doing what you chose instead.
+              <HelpCard name="Above the dice">
+                {#snippet shown()}<span class="words">Best: hold 6 6 · yours −4.5</span>{/snippet}
+                The best move with these dice. If you chose another one, you also see how many points
+                it would lose you, on average.
               </HelpCard>
             </ul>
           {/if}

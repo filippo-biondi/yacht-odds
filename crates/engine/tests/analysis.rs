@@ -80,9 +80,6 @@ fn the_apps_example_turn_is_perfect_play() {
         Decision::Roll { held: three_sixes }
     );
     let last = rolled(&Dice::new([Six, Four, Six, Six, Six]), 0);
-    // The chances of the bonus that it tells, before the turn and at its end
-    let chances = [&TurnState::Start, &last].map(|state| analysis.bonus_chance(state));
-    assert_eq!(chances.map(|chance| (chance * 100.0).round()), [68.0, 91.0]);
     assert_eq!(
         analysis.best_decision(&last, three_sixes).decision,
         Decision::Score {

@@ -61,15 +61,6 @@ impl State {
         self.upper == UPPER_BONUS_THRESHOLD
     }
 
-    /// Whether the upper bonus is won, or can still be, with five of the face of each upper box open.
-    pub fn bonus_in_reach(self) -> bool {
-        let open = Face::ALL
-            .into_iter()
-            .filter(|&face| self.is_open(Category::Upper(face)));
-        let most: u16 = open.map(|face| 5 * face.value()).sum();
-        self.upper + most >= UPPER_BONUS_THRESHOLD
-    }
-
     /// The state's number, from 0 to [`State::COUNT`] - 1, each its own.
     pub fn number(self) -> usize {
         (usize::from(self.filled.0) * 64 + usize::from(self.upper)) * 2
@@ -157,5 +148,9 @@ impl Rules for State {
 
     fn yacht_scored(&self) -> bool {
         self.yacht_scored
+    }
+
+    fn upper_sum(&self) -> u16 {
+        self.upper
     }
 }

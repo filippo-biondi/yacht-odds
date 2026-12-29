@@ -72,10 +72,20 @@
     return atLeast === null ? inPercent(holding) : `${atLeast}+ · ${inPercent(holding)}`;
   }
 
-  /** The odds of the upper bonus, on the card being played, until it's won. */
-  const bonus = $derived(
-    play.settings.odds && live && totals.upperBonus === 0 ? play.bonusOdds : null,
+  const bonusWon = $derived(totals.upperBonus > 0);
+
+  /** The odds of the upper bonus, on the card being played, until it's won or lost. */
+  const bonusOdds = $derived(
+    play.settings.odds && live && !bonusWon && totals.bonusInReach ? play.bonusOdds : null,
   );
+
+  /** How the upper boxes are doing for the bonus, against three of each number. */
+  const paceInWords = $derived.by(() => {
+    const { pace, bonusInReach } = totals;
+    if (!bonusInReach) return 'out of reach';
+    if (pace === 0) return 'on pace';
+    return pace > 0 ? `${pace} ahead` : `${-pace} behind`;
+  });
 
   /** What a player's column says in a box: their score, or the points on offer to them. */
   function pointsOf(place: number, category: Category): number | undefined {
@@ -152,17 +162,29 @@
       {@render cell(category)}
     {/each}
     <!-- Once won, the bonus is a score as the others -->
-    <div class={{ cell: true, bonus: totals.upperBonus === 0, scored: totals.upperBonus > 0 }}>
-      <span class="name">Bonus <small class="numbers">{totals.upper}/63</small></span>
-      {#if bonus && tall}
-        <span class="figures numbers">{inPercent(bonus.holding)}</span>
+    <div
+      class={{
+        cell: true,
+        bonus: !bonusWon,
+        scored: bonusWon,
+        ahead: !bonusWon && totals.pace > 0,
+        behind: totals.bonusInReach && totals.pace < 0,
+        lost: !totals.bonusInReach,
+      }}
+    >
+      <span class="name">Bonus <span class="sum numbers">{totals.upper}/63</span></span>
+      {#if !bonusWon && tall}
+        <span class="figures numbers">
+          <span class="pace">{paceInWords}</span>
+          {#if bonusOdds}· {inPercent(bonusOdds.holding)}{/if}
+        </span>
       {/if}
       <span class="points">
         {@render scores((place) => play.totals[place].upperBonus || undefined)}
       </span>
-      {#if bonus}
+      {#if bonusOdds}
         <!-- With a tick at what playing perfectly gives -->
-        {@render bar(bonus.holding, bonus.perfect)}
+        {@render bar(bonusOdds.holding, bonusOdds.perfect)}
       {/if}
     </div>
   </div>
@@ -260,6 +282,25 @@
     background: none;
     box-shadow: none;
   }
+  .sum {
+    font-weight: 700;
+  }
+  /* Too narrow for the sum at full size */
+  @container name (max-width: 6.2em) {
+    .sum {
+      font-size: 0.8em;
+    }
+  }
+  .pace,
+  .lost .sum {
+    color: var(--muted);
+  }
+  .ahead :is(.sum, .pace) {
+    color: var(--good);
+  }
+  .behind :is(.sum, .pace) {
+    color: var(--error);
+  }
 
   .name {
     container: name / inline-size;
@@ -267,8 +308,7 @@
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-  .scored .name,
-  .bonus small {
+  .scored .name {
     color: var(--muted);
   }
   .short {
@@ -304,6 +344,9 @@
     align-items: center;
   }
   .figures + .points {
+    grid-row: 1 / span 2;
+  }
+  .figures + .points:has(+ :global(.bar)) {
     grid-row: 1 / span 3;
   }
   .figures ~ :global(.bar) {

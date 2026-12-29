@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 
 use crate::scoring::{UPPER_BONUS, UPPER_BONUS_THRESHOLD, YACHT_BONUS, YACHT_SCORE};
-use crate::{Category, Dice, Refusal, Rules};
+use crate::{Category, Dice, Face, Refusal, Rules};
 
 /// One player's score card: the points in each box filled, and the Yacht bonuses won.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -19,8 +19,8 @@ pub struct ScoreCard {
     yacht_bonuses: u16,
 }
 
-/// A card's sums: of the upper boxes, the upper bonus, of the lower boxes, the Yacht bonuses, and
-/// the total of them all.
+/// A card's sums: of the upper boxes, with their pace for the upper bonus and whether it's still in
+/// reach, the bonus, of the lower boxes, the Yacht bonuses, and the total of them all.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(
@@ -30,6 +30,8 @@ pub struct ScoreCard {
 )]
 pub struct Totals {
     pub upper: u16,
+    pub pace: i16,
+    pub bonus_in_reach: bool,
     pub upper_bonus: u16,
     pub lower: u16,
     pub yacht_bonus: u16,
@@ -45,12 +47,14 @@ impl ScoreCard {
         Category::all().all(|category| !self.is_open(category))
     }
 
-    pub fn upper_sum(&self) -> u16 {
-        let upper = self
-            .scores
-            .iter()
-            .filter(|(category, _)| category.is_upper());
-        upper.map(|(_, points)| points).sum()
+    /// How far the upper boxes filled are ahead of three of each of their faces, as three of every
+    /// face make the 63 of the bonus: below 0 when behind.
+    pub fn pace(&self) -> i16 {
+        let filled = Face::ALL
+            .into_iter()
+            .filter(|&face| !self.is_open(Category::Upper(face)));
+        let three_of_each: u16 = filled.map(|face| 3 * face.value()).sum();
+        self.upper_sum() as i16 - three_of_each as i16
     }
 
     pub fn upper_bonus(&self) -> u16 {
@@ -77,6 +81,8 @@ impl ScoreCard {
     pub fn totals(&self) -> Totals {
         Totals {
             upper: self.upper_sum(),
+            pace: self.pace(),
+            bonus_in_reach: self.bonus_in_reach(),
             upper_bonus: self.upper_bonus(),
             lower: self.lower_sum(),
             yacht_bonus: self.yacht_bonuses * YACHT_BONUS,
@@ -112,5 +118,13 @@ impl Rules for ScoreCard {
 
     fn yacht_scored(&self) -> bool {
         self.get(Category::Yacht) == Some(YACHT_SCORE)
+    }
+
+    fn upper_sum(&self) -> u16 {
+        let upper = self
+            .scores
+            .iter()
+            .filter(|(category, _)| category.is_upper());
+        upper.map(|(_, points)| points).sum()
     }
 }

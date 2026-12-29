@@ -75,9 +75,12 @@ export class Play {
   readonly odds: Partial<Record<Category, BoxOdds>> = $derived.by(() =>
     this.isPersonsTurn && this.rollsLeft > 0 ? this.#shown.game.boxOdds([...this.held]) : {},
   );
-  /** The person's odds of the upper bonus, holding the dice held: none on a bot's turn. */
+  /** The person's odds of the upper bonus, holding the dice held: none on a bot's turn, or without
+   * live hints, as they tell what perfect play would do next. */
   readonly bonusOdds: BonusOdds | null = $derived.by(() =>
-    this.isPersonsTurn ? this.#shown.game.bonusOdds([...this.held], this.#values) : null,
+    this.settings.hints === 'live' && this.isPersonsTurn
+      ? this.#shown.game.bonusOdds([...this.held], this.#values)
+      : null,
   );
   /** Perfect play's advice for the person to move, holding the dice they hold: none on a bot's
    * turn, or with the hints off. */
