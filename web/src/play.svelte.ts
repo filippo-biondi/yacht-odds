@@ -9,6 +9,7 @@ import {
   type BonusChance,
   type BoxChance,
   type Category,
+  type Decision,
   type Dice,
   type GameState,
   type Held,
@@ -16,7 +17,7 @@ import {
   type Totals,
   type Values,
 } from './engine';
-import { nameDecision, type Choice } from './advice';
+import type { Choice } from './advice';
 import { bannerFor, type Banner } from './banner';
 import { settings } from './settings.svelte';
 
@@ -84,21 +85,18 @@ export class Play {
   );
   /** The advice to show before the person chooses. */
   readonly advice = $derived(settings.hints === 'live' ? this.#analysis : null);
-  /** What the person is about to do with the dice, against the best: none without dice on the
-   * table or advice to go by. */
+  /** What the person is about to decide: to score the box selected or, with none, to roll, holding
+   * the dice held. None without a roll to make. */
+  readonly #decision: Decision | null = $derived.by(() => {
+    if (this.selected) return { score: { category: this.selected } };
+    const canRoll = this.rollsLeft > 0 && this.held.includes(false);
+    return canRoll ? { roll: { held: [...this.held] } } : null;
+  });
+  /** That decision and the best one: none without dice on the table or advice to go by. */
   readonly #choice: Choice | null = $derived.by(() => {
-    if (!this.#analysis || !this.dice) return null;
-    const { expected, expectedHolding, expectedScoring } = this.#analysis;
-    const best = nameDecision(this.#analysis.best, this.dice);
-    if (this.selected) {
-      return { kind: 'score', best, cost: expected - expectedScoring[this.selected]! };
-    }
-    // After the last roll, or holding all five, there's no roll to make
-    if (this.rollsLeft === 0 || expectedHolding === null) {
-      return { kind: 'nothing', best, cost: 0 };
-    }
-    const kind = this.held.includes(true) ? 'hold' : 'rollAll';
-    return { kind, best, cost: expected - expectedHolding };
+    if (!this.#analysis || !this.dice || !this.#decision) return null;
+    const made = this.#shown.game.valued(this.#decision, this.#values);
+    return { dice: this.dice, made, best: this.#analysis.best };
   });
   /** The choice to weigh before the person makes it. */
   readonly choice = $derived(settings.hints === 'live' ? this.#choice : null);

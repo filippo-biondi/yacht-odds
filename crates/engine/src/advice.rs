@@ -7,12 +7,11 @@ use game::{Category, Decision, Game, Held, Refusal, Rules, TurnState};
 use serde::Serialize;
 
 use crate::HoldIndex;
-use crate::analysis::Analysis;
+use crate::analysis::{Analysis, ValuedDecision};
 use crate::odds::{BoxChance, BoxOdds, Chance};
 use crate::solver::StateValues;
-use crate::state::State;
 
-/// Where the turn is, as perfect play sees it.
+/// What perfect play makes of where the turn is.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(
@@ -21,49 +20,40 @@ use crate::state::State;
     tsify(hashmap_as_object, missing_as_null)
 )]
 pub struct Advice {
-    /// The final score expected from here, playing perfectly.
-    pub expected: f64,
-    /// The final score expected holding the dice held now: none when all five are, which is
-    /// rolling none.
-    pub expected_holding: Option<f64>,
-    /// The final score expected scoring the dice in each box they may go in: none before the first
-    /// roll.
-    #[cfg_attr(feature = "web", tsify(type = "Partial<Record<Category, number>>"))]
-    pub expected_scoring: BTreeMap<Category, f64>,
-    /// What perfect play decides: the dice to hold for the next roll, those held now first, or
-    /// the box to score them in.
-    pub best: Decision,
-    /// Each box perfect play may end the turn in, with its chance.
+    /// What it decides: the dice to hold for the next roll, those held now first, or the box to
+    /// score them in.
+    pub best: ValuedDecision,
+    /// Each box it may end the turn in, with its chance.
     #[cfg_attr(feature = "web", tsify(type = "Partial<Record<Category, Chance>>"))]
     pub aims: BTreeMap<Category, Chance>,
 }
 
 /// Perfect play's advice for the turn at hand, holding these dice by their place, by its values.
 pub fn advice(game: &Game, held: Held, values: &StateValues) -> Result<Advice, Refusal> {
-    // A full card has nothing to analyse
+    // A full card has no turn to analyse
     if game.is_over() {
         return Err(Refusal::Over);
     }
-    let card = &game.current().card;
-    let analysis = Analysis::new(values, State::of(card));
+    let analysis = Analysis::new(values, &game.current().card);
     let state = game.turn();
-    // The points already on the card, with those to come
-    let total = f64::from(card.total());
-    let mut expected_scoring = BTreeMap::new();
-    if let TurnState::Rolled { dice, .. } = state {
-        for category in card.choices(&dice).into_keys() {
-            let to_come = analysis.expected_scoring(&dice, category);
-            expected_scoring.insert(category, total + to_come);
-        }
-    }
     Ok(Advice {
-        expected: total + analysis.expected(&state),
-        expected_holding: HoldIndex::of_turn(&state, held)
-            .map(|hold| total + analysis.expected_holding(&state, hold)),
-        expected_scoring,
         best: analysis.best_decision(&state, held),
         aims: analysis.aims(&state),
     })
+}
+
+/// A decision made in the turn at hand, one the rules take, with its worth by perfect play's values.
+pub fn valued(
+    game: &Game,
+    decision: Decision,
+    values: &StateValues,
+) -> Result<ValuedDecision, Refusal> {
+    // A full card has no turn to analyse
+    if game.is_over() {
+        return Err(Refusal::Over);
+    }
+    let analysis = Analysis::new(values, &game.current().card);
+    Ok(analysis.valued(&game.turn(), decision))
 }
 
 /// Each open box's chance of being made this turn, holding these dice by their place, in the
@@ -104,11 +94,11 @@ pub struct BonusChance {
 
 /// The chance of the upper bonus for whoever is playing, holding these dice by their place.
 pub fn bonus_chance(game: &Game, held: Held, values: &StateValues) -> Result<BonusChance, Refusal> {
-    // A full card has no turn to win it in
+    // A full card has no turn to analyse
     if game.is_over() {
         return Err(Refusal::Over);
     }
-    let analysis = Analysis::new(values, State::of(&game.current().card));
+    let analysis = Analysis::new(values, &game.current().card);
     let turn = game.turn();
     Ok(BonusChance {
         holding: analysis.bonus_chance_holding(&turn, held),

@@ -9,8 +9,8 @@ use crate::VALUES;
 /// Plays a game to its end by perfect play.
 fn play(game: &mut Game) {
     while !game.is_over() {
-        let analysis = Analysis::new(&VALUES, State::of(&game.current().card));
-        let played = match analysis.best_decision(&game.turn(), [false; 5]) {
+        let analysis = Analysis::new(&VALUES, &game.current().card);
+        let played = match analysis.best_decision(&game.turn(), [false; 5]).decision {
             Decision::Roll { held } => game.roll(held),
             Decision::Score { category } => game.score(category),
         };

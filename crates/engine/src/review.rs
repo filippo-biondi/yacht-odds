@@ -1,13 +1,12 @@
-//! A game gone over, roll by roll: how lucky each was, and how many points of final score expected
-//! each decision gave away against perfect play.
+//! A game gone over, roll by roll: how lucky each was, and what each decision was worth against
+//! perfect play's.
 
 use game::{Decision, Dice, Game, RollLog, ScoreCard, TurnLog, TurnState};
 use serde::Serialize;
 
 use crate::HoldIndex;
-use crate::analysis::{Analysis, Luck};
+use crate::analysis::{Analysis, Luck, ValuedDecision};
 use crate::solver::StateValues;
-use crate::state::State;
 
 /// A turn gone over: whose it is, its rolls, and their luck together.
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -35,22 +34,20 @@ pub struct TurnReview {
 pub struct RollReview {
     pub dice: Dice,
     pub luck: Luck,
-    pub made: Decision,
-    pub best: Decision,
-    /// The points of final score expected that the decision made gave away: none for the best one.
-    pub given_away: f64,
+    pub made: ValuedDecision,
+    pub best: ValuedDecision,
 }
 
 /// Each turn so far gone over, in order, by perfect play's values: the one in play as far as its
 /// last decision.
 pub fn review(game: &Game, values: &StateValues) -> Vec<TurnReview> {
     let players = game.players().len();
-    // Each player's card before the turn, as perfect play sees it
-    let mut states = vec![State::of(&ScoreCard::default()); players];
+    // Each player's card before the turn
+    let mut cards = vec![ScoreCard::default(); players];
     let mut reviews = Vec::new();
     for (number, turn) in game.log().turns.iter().enumerate() {
         let player = number % players;
-        let analysis = Analysis::new(values, states[player]);
+        let analysis = Analysis::new(values, &cards[player]);
         let rolls = review_rolls(&analysis, turn);
         let lucks: Vec<Luck> = rolls.iter().map(|roll| roll.luck).collect();
         reviews.push(TurnReview {
@@ -63,8 +60,8 @@ pub fn review(game: &Game, values: &StateValues) -> Vec<TurnReview> {
             decision: Decision::Score { category },
         }) = turn.rolls.last()
         {
-            // The points it adds aren't the state's: only what is to come counts
-            (states[player], _) = states[player].score(dice, *category);
+            let scored = cards[player].score(*category, dice);
+            scored.expect("a box the game allowed");
         }
     }
     reviews
@@ -82,9 +79,8 @@ fn review_rolls(analysis: &Analysis, turn: &TurnLog) -> Vec<RollReview> {
         rolls.push(RollReview {
             dice,
             luck: analysis.roll_luck(&before, hold, &dice),
-            made: decision,
+            made: analysis.valued(&state, decision),
             best: analysis.best_decision(&state, held),
-            given_away: analysis.expected(&state) - analysis.expected_after(&state, decision),
         });
         before = state;
         if let Decision::Roll { held: next } = decision {

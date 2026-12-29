@@ -1,6 +1,5 @@
-use engine::advice::{advice, box_odds};
+use engine::advice::{advice, box_odds, valued};
 use engine::analysis::Analysis;
-use engine::state::State;
 use game::Category::*;
 use game::Face::*;
 use game::{Decision, Game, Player, Refusal};
@@ -17,32 +16,33 @@ fn rolled_a_straight() -> Game<'static> {
 }
 
 #[test]
-fn the_advice_is_perfect_plays_move_and_final_score() {
+fn the_advice_is_perfect_plays_decision() {
     let game = rolled_a_straight();
     let advice_now = advice(&game, [false; 5], &VALUES).expect("a turn to advise");
-    let analysis = Analysis::new(&VALUES, State::of(&game.current().card));
+    let analysis = Analysis::new(&VALUES, &game.current().card);
     assert_eq!(
         advice_now.best,
         analysis.best_decision(&game.turn(), [false; 5])
     );
-    // Nothing on the card yet: the final score is all to come
-    assert_eq!(advice_now.expected, analysis.expected(&game.turn()));
-    // Rerolling them all is worth no more than the best decision
-    let holding_none = advice_now.expected_holding.expect("dice to roll");
-    assert!(holding_none <= advice_now.expected + 1e-9, "{holding_none}");
-    // Of the boxes, all open, the best is worth what the best decision is: scoring the straight
-    assert_eq!(advice_now.expected_scoring.len(), 13);
-    assert_eq!(
-        advice_now.expected_scoring[&LargeStraight],
-        advice_now.expected
-    );
-    let worst = advice_now.expected_scoring[&Yacht];
-    assert!(worst < advice_now.expected, "{worst}");
+    // Scoring the straight is worth more than anything else
+    let straight = Decision::Score {
+        category: LargeStraight,
+    };
+    assert_eq!(advice_now.best.decision, straight);
+    let expected = |decision| {
+        let valued = valued(&game, decision, &VALUES).expect("a turn to decide in");
+        valued.expected
+    };
+    assert_eq!(expected(straight), advice_now.best.expected);
+    let rolling = expected(Decision::Roll { held: [false; 5] });
+    assert!(rolling < advice_now.best.expected, "{rolling}");
+    let wasted = expected(Decision::Score { category: Yacht });
+    assert!(wasted < rolling, "{wasted}");
     // A game over has no turn to advise
     let mut over = Game::new(vec![Player::new("Ann", None)], || Six);
     while !over.is_over() {
-        let analysis = Analysis::new(&VALUES, State::of(&over.current().card));
-        let played = match analysis.best_decision(&over.turn(), [false; 5]) {
+        let analysis = Analysis::new(&VALUES, &over.current().card);
+        let played = match analysis.best_decision(&over.turn(), [false; 5]).decision {
             Decision::Roll { held } => over.roll(held),
             Decision::Score { category } => over.score(category),
         };

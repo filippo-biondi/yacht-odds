@@ -1,9 +1,8 @@
 //! Bots that play by the values of perfect play: the optimal one always makes the best
 //! decision, the others a worse one the likelier the fewer points it gives away.
 
-use engine::analysis::Analysis;
+use engine::analysis::{Analysis, ValuedDecision};
 use engine::solver::StateValues;
-use engine::state::State;
 use game::{Bot, Decision, Game, Held, Refusal, TurnState};
 
 /// What the bot whose turn it is decides next, by the values of perfect play, for the app to show
@@ -20,7 +19,7 @@ pub fn next_decision(
     }
     let player = game.current();
     let bot = player.bot.ok_or(Refusal::NotABot)?;
-    let analysis = Analysis::new(values, State::of(&player.card));
+    let analysis = Analysis::new(values, &player.card);
     Ok(choose(
         bot,
         &analysis,
@@ -41,7 +40,7 @@ fn choose(
 ) -> Decision {
     match temperature(bot) {
         Some(temperature) => pick(analysis.decisions(state, held), temperature, random),
-        None => analysis.best_decision(state, held),
+        None => analysis.best_decision(state, held).decision,
     }
 }
 
@@ -57,22 +56,22 @@ fn temperature(bot: Bot) -> Option<f64> {
 
 /// One of some decisions, each as likely as e^(points it gives away / temperature).
 fn pick(
-    decisions: Vec<(Decision, f64)>,
+    decisions: Vec<ValuedDecision>,
     temperature: f64,
     mut random: impl FnMut() -> f64,
 ) -> Decision {
     let best = decisions
         .iter()
-        .map(|(_, worth)| *worth)
+        .map(|valued| valued.expected)
         .fold(f64::NEG_INFINITY, f64::max);
-    let weight = |worth: f64| ((worth - best) / temperature).exp();
-    let total: f64 = decisions.iter().map(|(_, worth)| weight(*worth)).sum();
+    let weight = |valued: &ValuedDecision| ((valued.expected - best) / temperature).exp();
+    let total: f64 = decisions.iter().map(weight).sum();
     // A point along the decisions' weights laid end to end, and the one it falls on
     let mut left = random() * total;
     let mut picked = None;
-    for (decision, worth) in decisions {
-        picked = Some(decision);
-        left -= weight(worth);
+    for valued in decisions {
+        picked = Some(valued.decision);
+        left -= weight(&valued);
         if left <= 0.0 {
             break;
         }

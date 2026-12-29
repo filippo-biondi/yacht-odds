@@ -2,11 +2,10 @@
 //! typed as the game's and the engine's own types.
 
 use engine::HoldIndex;
-use engine::advice::{Advice, BonusChance, advice, bonus_chance, box_odds};
-use engine::analysis::{Analysis, Luck};
+use engine::advice::{Advice, BonusChance, advice, bonus_chance, box_odds, valued};
+use engine::analysis::{Analysis, Luck, ValuedDecision};
 use engine::odds::BoxChance;
 use engine::review::{TurnReview, review};
-use engine::state::State;
 use game::{
     Bot, Category, Decision, Dice, Face, Game, GameLog, GameState, Held, Player, ScoreCard, Totals,
     TurnState,
@@ -123,6 +122,16 @@ impl WebGame {
         Ok(advice(&self.game, dice_held(held)?, values)?.into_ts()?)
     }
 
+    /// A decision made in the turn at hand, one the rules take, with its worth by perfect play's
+    /// values.
+    pub fn valued(
+        &self,
+        decision: Ts<Decision>,
+        values: &Values,
+    ) -> Result<Ts<ValuedDecision>, JsError> {
+        Ok(valued(&self.game, decision.to_rust()?, values)?.into_ts()?)
+    }
+
     /// Each open box's chance of being made this turn, holding these dice by their place, in the
     /// card's order.
     #[wasm_bindgen(js_name = boxOdds)]
@@ -174,7 +183,7 @@ pub fn roll_luck(
     let before = before.to_rust()?;
     let hold = HoldIndex::of_turn(&before, dice_held(held)?)
         .ok_or_else(|| JsError::new("holding all five dice rolls none"))?;
-    let analysis = Analysis::new(values, State::of(&card.to_rust()?));
+    let analysis = Analysis::new(values, &card.to_rust()?);
     Ok(analysis
         .roll_luck(&before, hold, &dice.to_rust()?)
         .into_ts()?)

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { feedbackOn, hintFor, isBest } from './advice';
+  import { advise, feedbackOn, hintFor, isBest } from './advice';
   import { BOX_NAMES } from './boxes';
   import Card from './Card.svelte';
   import Dice from './Dice.svelte';
@@ -32,6 +32,7 @@
     if (!play.isPersonsTurn) return `${play.current.name} is playing…`;
     if (!play.dice) return 'Roll to start your turn';
     if (play.choice) return hintFor(play.choice);
+    if (play.advice) return advise(play.advice.best, play.dice);
     if (play.selected) return 'Score it, or tap another box';
     if (play.rollsLeft === 0) return 'No roll left: pick a box';
     return 'Tap dice to hold them, or pick a box';

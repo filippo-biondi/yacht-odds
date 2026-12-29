@@ -1,6 +1,5 @@
 use engine::analysis::Analysis;
 use engine::review::{TurnReview, review};
-use engine::state::State;
 use game::Category::Chance;
 use game::Face::{self, *};
 use game::{Decision, Dice, Game, Player, TurnState};
@@ -26,12 +25,12 @@ fn reviewed(seed: u64, hasty: bool) -> (Vec<TurnReview>, u16) {
     let random_face = move || Face::ALL[(faces() * 6.0) as usize];
     let mut game = Game::new(vec![Player::new("Ann", None)], random_face);
     while !game.is_over() {
-        let analysis = Analysis::new(&VALUES, State::of(&game.current().card));
+        let analysis = Analysis::new(&VALUES, &game.current().card);
         let best = match game.turn() {
             TurnState::Rolled { dice, .. } if hasty => Decision::Score {
                 category: analysis.best_choice(&dice),
             },
-            state => analysis.best_decision(&state, game.last_held()),
+            state => analysis.best_decision(&state, game.last_held()).decision,
         };
         let played = match best {
             Decision::Roll { held } => game.roll(held),
@@ -48,7 +47,6 @@ fn perfect_play_gives_nothing_away() {
     assert_eq!(turns.len(), 13);
     for turn in &turns {
         for roll in &turn.rolls {
-            assert!(roll.given_away.abs() < 1e-9, "{roll:?}");
             assert_eq!(roll.made, roll.best);
         }
     }
@@ -59,7 +57,9 @@ fn the_final_score_is_perfect_plays_plus_luck_less_what_was_given_away() {
     let (turns, total) = reviewed(2, true);
     let luck: f64 = turns.iter().map(|turn| turn.luck.points).sum();
     let rolls = turns.iter().flat_map(|turn| &turn.rolls);
-    let given_away: f64 = rolls.map(|roll| roll.given_away).sum();
+    let given_away: f64 = rolls
+        .map(|roll| roll.best.expected - roll.made.expected)
+        .sum();
     assert!(given_away > 1.0, "{given_away}");
     // Within the rounding of the values the table keeps
     let made = 254.5877 + luck - given_away;
@@ -81,10 +81,10 @@ fn the_turn_in_play_is_gone_over_as_far_as_its_last_decision() {
     assert_eq!(turns[0].rolls.len(), 1);
     let first = turns[0].rolls[0];
     assert_eq!(first.dice, Dice::new([Six, Six, Two, Six, One]));
-    assert_eq!(first.made, Decision::Roll { held: two });
+    assert_eq!(first.made.decision, Decision::Roll { held: two });
     let three_sixes = [true, true, false, true, false];
-    assert_eq!(first.best, Decision::Roll { held: three_sixes });
-    assert!(first.given_away > 1.0, "{first:?}");
+    assert_eq!(first.best.decision, Decision::Roll { held: three_sixes });
+    assert!(first.best.expected > first.made.expected + 1.0, "{first:?}");
 }
 
 #[test]
@@ -96,8 +96,8 @@ fn stopping_too_early_shows_the_roll_that_was_best() {
     game.score(Chance).expect("an open box");
     let turns = review(&game, &VALUES);
     let first = turns[0].rolls[0];
-    assert_eq!(first.made, Decision::Score { category: Chance });
+    assert_eq!(first.made.decision, Decision::Score { category: Chance });
     let three_sixes = [true, true, false, true, false];
-    assert_eq!(first.best, Decision::Roll { held: three_sixes });
-    assert!(first.given_away > 1.0, "{first:?}");
+    assert_eq!(first.best.decision, Decision::Roll { held: three_sixes });
+    assert!(first.best.expected > first.made.expected + 1.0, "{first:?}");
 }

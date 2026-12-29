@@ -104,15 +104,16 @@ fn the_advice_is_where_the_turn_is() {
     let before = game.advice(plain(NONE_HELD), &values).expect("advice");
     let before = before.js_value();
     assert_eq!(
-        json(&field(&before, "best")),
+        json(&field(&field(&before, "best"), "decision")),
         r#"{"roll":{"held":[false,false,false,false,false]}}"#
     );
     game.roll(plain(NONE_HELD)).expect("the first roll");
     let advice = game.advice(plain(NONE_HELD), &values).expect("advice");
     let advice = advice.js_value();
-    assert!(field(&advice, "expected").as_f64().is_some(), "a number");
-    // Which of the five dice to hold, or the box to score them in
     let best = field(&advice, "best");
+    assert!(field(&best, "expected").as_f64().is_some(), "a number");
+    // Which of the five dice to hold, or the box to score them in
+    let best = field(&best, "decision");
     let roll = field(&best, "roll");
     if roll.is_undefined() {
         let category = field(&field(&best, "score"), "category");
@@ -120,12 +121,17 @@ fn the_advice_is_where_the_turn_is() {
     } else {
         assert_eq!(Array::from(&field(&roll, "held")).length(), 5);
     }
+    // Any decision is worth asking about: these values are all zero, so Chance is worth its points
+    let chance = ts(r#"{"score":{"category":"chance"}}"#);
+    let valued = game.valued(chance, &values).expect("its worth");
+    let expected = field(&valued.js_value(), "expected").as_f64();
+    let scores = game.choices().expect("choices");
+    assert_eq!(expected, field(&scores, "chance").as_f64());
     let bonus = game.bonus_chance(plain(NONE_HELD), &values);
     let bonus = json(&bonus.expect("a chance").js_value());
     assert_eq!(bonus, r#"{"holding":0,"perfect":0}"#);
     // What the dice score in each box
-    let scores = Object::from(game.choices().expect("choices"));
-    assert_eq!(Object::keys(&scores).length(), 13);
+    assert_eq!(Object::keys(&Object::from(scores)).length(), 13);
 }
 
 #[wasm_bindgen_test]
@@ -197,10 +203,11 @@ fn the_review_goes_over_each_decision() {
     assert_eq!(rolls.length(), 2);
     let last = rolls.get(1);
     assert_eq!(
-        json(&field(&last, "made")),
+        json(&field(&field(&last, "made"), "decision")),
         r#"{"score":{"category":"chance"}}"#
     );
-    assert!(field(&last, "givenAway").as_f64().is_some(), "a number");
+    let best = field(&last, "best");
+    assert!(field(&best, "expected").as_f64().is_some(), "a number");
 }
 
 #[wasm_bindgen_test]

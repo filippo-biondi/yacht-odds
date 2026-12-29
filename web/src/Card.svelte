@@ -44,9 +44,10 @@
   const places = $derived(allFit ? [...others, play.shown] : [play.shown]);
 
   /** The box perfect play scores the dice in now, on the card it's for. */
-  const best = $derived(
-    live && play.advice && 'score' in play.advice.best ? play.advice.best.score.category : null,
-  );
+  const best = $derived.by(() => {
+    const decision = play.advice?.best.decision;
+    return live && decision && 'score' in decision ? decision.score.category : null;
+  });
 
   function offered(category: Category): number | undefined {
     return live ? play.choices[category] : undefined;

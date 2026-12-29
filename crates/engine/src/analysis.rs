@@ -3,7 +3,7 @@
 
 use std::collections::BTreeMap;
 
-use game::{Category, Decision, Dice, Held, Rules, TurnState};
+use game::{Category, Decision, Dice, Held, Rules, ScoreCard, TurnState};
 use serde::Serialize;
 
 use crate::endings::Endings;
@@ -15,7 +15,22 @@ use crate::state::State;
 
 pub struct Analysis<'a> {
     values: &'a StateValues,
+    /// The points on the card before the turn.
+    total: f64,
     turn: Turn,
+}
+
+/// A decision with its worth: the final score expected after it, playing perfectly.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(
+    feature = "web",
+    derive(tsify::Tsify),
+    tsify(hashmap_as_object, missing_as_null)
+)]
+pub struct ValuedDecision {
+    pub decision: Decision,
+    pub expected: f64,
 }
 
 /// How lucky a roll or a turn was: how many points of final score expected it gained or lost, and
@@ -35,49 +50,49 @@ pub struct Luck {
 }
 
 impl<'a> Analysis<'a> {
-    /// Solves the turn of a card by its state, from the values of the states after it.
-    pub fn new(values: &'a StateValues, state: State) -> Analysis<'a> {
+    /// Solves the turn of a card, from the values of the states after it.
+    pub fn new(values: &'a StateValues, card: &ScoreCard) -> Analysis<'a> {
         Analysis {
             values,
-            turn: Turn::new(state, values),
+            total: f64::from(card.total()),
+            turn: Turn::new(State::of(card), values),
         }
     }
 
-    /// The points expected to come, this turn and the next ones, from where the turn is, playing
-    /// perfectly from there: the final score expected, less the points already on the card.
+    /// The final score expected from where the turn is, playing perfectly from there.
     pub fn expected(&self, state: &TurnState) -> f64 {
-        match state {
+        let to_come = match state {
             TurnState::Start => self.turn.ev(),
             TurnState::Rolled { dice, rolls_left } => {
                 self.turn.hand_ev(*rolls_left, HandIndex::from(dice))
             }
-        }
+        };
+        self.total + to_come
     }
 
-    /// The points expected to come holding these dice and rolling the others: once the last roll is
+    /// The final score expected holding these dice and rolling the others: once the last roll is
     /// done, the dice's, and before the first, with nothing to hold, the turn's.
     pub fn expected_holding(&self, state: &TurnState, held: HoldIndex) -> f64 {
         match state {
             TurnState::Rolled { rolls_left, .. } if *rolls_left > 0 => {
-                self.turn.hold_ev(*rolls_left, held)
+                self.total + self.turn.hold_ev(*rolls_left, held)
             }
             _ => self.expected(state),
         }
     }
 
-    /// The points expected to come scoring the dice in a box, one they may go in: theirs and the
-    /// bonuses they bring, and those of the turns after.
+    /// The final score expected scoring the dice in a box, one they may go in.
     pub fn expected_scoring(&self, dice: &Dice, category: Category) -> f64 {
-        self.values.scoring(self.turn.state(), dice, category)
+        self.total + self.values.scoring(self.turn.state(), dice, category)
     }
 
-    /// The points expected to come after a decision made where the turn is.
+    /// A decision made where the turn is, with its worth.
     ///
     /// # Panics
     ///
     /// If it can't be made there: scoring before the first roll, or holding all five dice to roll.
-    pub fn expected_after(&self, state: &TurnState, decision: Decision) -> f64 {
-        match decision {
+    pub fn valued(&self, state: &TurnState, decision: Decision) -> ValuedDecision {
+        let expected = match decision {
             Decision::Roll { held } => {
                 let hold = HoldIndex::of_turn(state, held).expect("four dice held at most");
                 self.expected_holding(state, hold)
@@ -86,7 +101,8 @@ impl<'a> Analysis<'a> {
                 TurnState::Start => panic!("no dice to score yet"),
                 TurnState::Rolled { dice, .. } => self.expected_scoring(dice, category),
             },
-        }
+        };
+        ValuedDecision { decision, expected }
     }
 
     /// The box for these dice worth the most; of those worth the same, the first on the card.
@@ -119,8 +135,8 @@ impl<'a> Analysis<'a> {
 
     /// What perfect play decides where the turn is, its dice held by their place: of the dice
     /// alike, those `held` now first.
-    pub fn best_decision(&self, state: &TurnState, held: Held) -> Decision {
-        match state {
+    pub fn best_decision(&self, state: &TurnState, held: Held) -> ValuedDecision {
+        let best = match state {
             TurnState::Start => Decision::Roll { held: [false; 5] },
             TurnState::Rolled { dice, .. } => match self.best_hold(state) {
                 Some(hold) if !self.should_stop(state) => Decision::Roll {
@@ -130,29 +146,26 @@ impl<'a> Analysis<'a> {
                     category: self.best_choice(dice),
                 },
             },
-        }
+        };
+        self.valued(state, best)
     }
 
-    /// Every decision that can be made where the turn is, with the final score expected after it: each
-    /// choice, and each hold while a roll is left, its dice held by their place, those `held` now
-    /// first. Before the first roll, only rolling them all.
-    pub fn decisions(&self, state: &TurnState, held: Held) -> Vec<(Decision, f64)> {
+    /// Every decision that can be made where the turn is: to score each box the dice may go in, and
+    /// to roll with each hold while a roll is left, its dice held by their place, those `held` now
+    /// first. Before the first roll, only to roll them all.
+    pub fn decisions(&self, state: &TurnState, held: Held) -> Vec<ValuedDecision> {
         let TurnState::Rolled { dice, rolls_left } = state else {
-            return vec![(Decision::Roll { held: [false; 5] }, self.expected(state))];
+            return vec![self.best_decision(state, held)];
         };
         let card = self.turn.state();
-        let score = |category| {
-            (
-                Decision::Score { category },
-                self.values.scoring(card, dice, category),
-            )
-        };
-        let mut decisions: Vec<(Decision, f64)> = card.allowed(dice).map(score).collect();
+        let mut decisions: Vec<ValuedDecision> = card
+            .allowed(dice)
+            .map(|category| self.valued(state, Decision::Score { category }))
+            .collect();
         if *rolls_left > 0 {
-            for &hold in ROLLS.holds_of(HandIndex::from(dice)) {
-                let worth = self.expected_holding(state, hold);
+            for hold in ROLLS.holds_of(HandIndex::from(dice)) {
                 let held = dice.holding(hold.faces(), held);
-                decisions.push((Decision::Roll { held }, worth));
+                decisions.push(self.valued(state, Decision::Roll { held }));
             }
         }
         decisions
@@ -264,7 +277,6 @@ mod tests {
     use crate::numbered::HoldIndex;
     use game::Category::{FullHouse, Upper};
     use game::Face::*;
-    use game::ScoreCard;
 
     /// Solved once for all the tests here: a few seconds.
     static VALUES: LazyLock<StateValues> = LazyLock::new(StateValues::solve);
@@ -292,7 +304,7 @@ mod tests {
     #[test]
     fn dice_after_the_last_roll_are_worth_their_best_choice() {
         let card = midgame();
-        let analysis = Analysis::new(&VALUES, State::of(&card));
+        let analysis = Analysis::new(&VALUES, &card);
         for dice in &ROLLS.hands {
             let best = card
                 .choices(dice)
@@ -308,7 +320,7 @@ mod tests {
 
     #[test]
     fn dice_with_rolls_left_are_worth_their_best_hold_or_scoring_now() {
-        let analysis = Analysis::new(&VALUES, State::of(&midgame()));
+        let analysis = Analysis::new(&VALUES, &midgame());
         for rolls_left in 1..=2 {
             for (index, dice) in ROLLS.hands.numbered() {
                 let best = ROLLS
@@ -327,7 +339,7 @@ mod tests {
 
     #[test]
     fn a_turn_is_worth_its_first_roll_on_average() {
-        let analysis = Analysis::new(&VALUES, State::of(&midgame()));
+        let analysis = Analysis::new(&VALUES, &midgame());
         let first_roll = ROLLS.outcomes(HoldIndex::NOTHING).iter();
         let average: f64 = first_roll
             .map(|outcome| {
@@ -342,7 +354,7 @@ mod tests {
     #[test]
     fn the_best_hold_and_choice_are_worth_what_the_dice_are() {
         let card = midgame();
-        let analysis = Analysis::new(&VALUES, State::of(&card));
+        let analysis = Analysis::new(&VALUES, &card);
         for dice in &ROLLS.hands {
             let best = analysis.expected_scoring(dice, analysis.best_choice(dice));
             assert!((best - analysis.expected(&rolled(dice, 0))).abs() < 1e-9);
@@ -358,7 +370,7 @@ mod tests {
 
     #[test]
     fn the_turn_ends_where_perfect_play_expects_on_average() {
-        let analysis = Analysis::new(&VALUES, State::of(&midgame()));
+        let analysis = Analysis::new(&VALUES, &midgame());
         let dice = Dice::new([Two, Five, Five, Three, Five]);
         let all = |rolls: u32| 6u64.pow(5 * rolls);
         for (endings, out_of, expected) in [
@@ -407,7 +419,7 @@ mod tests {
 
     #[test]
     fn luck_averages_nothing_over_every_way_a_roll_can_fall() {
-        let analysis = Analysis::new(&VALUES, State::of(&midgame()));
+        let analysis = Analysis::new(&VALUES, &midgame());
         let first = average_luck(HoldIndex::NOTHING, |dice| {
             analysis.roll_luck(&TurnState::Start, HoldIndex::NOTHING, dice)
         });
