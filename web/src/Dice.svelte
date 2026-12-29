@@ -56,8 +56,9 @@
     max-width: var(--dice-width, 100%);
     margin: 0 auto;
     gap: clamp(0.4rem, 2vw, 1.2rem);
-    /* Room for a held die to lift */
-    padding: 0.5rem 0 0.7rem;
+    /* The same room above a held die as under the others: it lifts by about 2% of the width, and
+       the hint's line has a little room of its own */
+    padding: calc(0.4rem + 2%) 0 0.7rem;
   }
   .die {
     position: relative;
@@ -78,7 +79,9 @@
   .drop {
     background: var(--error);
   }
+  /* As big as a die, which is drawn a little smaller than its place */
   .blank {
+    margin: 4%;
     border: 2px dashed var(--line);
     border-radius: 20%;
     background: var(--sunken);
