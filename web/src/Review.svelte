@@ -112,12 +112,6 @@
   .scroll {
     overflow-y: auto;
   }
-  .panel {
-    padding: 0.8rem 1rem;
-    border-radius: var(--radius);
-    border: 1.5px solid var(--line);
-    background: var(--raised);
-  }
   .panel p {
     margin: 0.5rem 0 0;
     font-size: var(--text-small);

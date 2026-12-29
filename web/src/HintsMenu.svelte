@@ -1,21 +1,8 @@
 <script lang="ts">
-  import History from '@lucide/svelte/icons/history';
-  import Lightbulb from '@lucide/svelte/icons/lightbulb';
-  import LightbulbOff from '@lucide/svelte/icons/lightbulb-off';
+  import { HINTS } from './hints';
   import { settings } from './settings.svelte';
 
-  const CHOICES = [
-    {
-      value: 'live',
-      Icon: Lightbulb,
-      name: 'Live hints',
-      note: 'The best move, before you choose',
-    },
-    { value: 'after', Icon: History, name: 'Feedback', note: 'How good each choice was, after it' },
-    { value: 'off', Icon: LightbulbOff, name: 'No hints', note: 'Play on your own' },
-  ] as const;
-
-  const chosen = $derived(CHOICES.find(({ value }) => value === settings.hints)!);
+  const chosen = $derived(HINTS.find(({ value }) => value === settings.hints)!);
 
   let menu: HTMLElement;
 
@@ -35,7 +22,7 @@
 
 <!-- A popover: the browser puts it over everything, and closes it on a tap elsewhere -->
 <div class="menu" id="hints-menu" popover bind:this={menu}>
-  {#each CHOICES as { value, Icon, name, note } (value)}
+  {#each HINTS as { value, Icon, name, note } (value)}
     <button class="choice" aria-pressed={value === settings.hints} onclick={() => choose(value)}>
       <Icon size="1.4rem" />
       <span>

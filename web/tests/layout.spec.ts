@@ -4,6 +4,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { mainButton, openBoxes, playBots, playTurn, rigDice, startGame } from './app';
 
 const SCREENS = {
+  'narrow phone': { width: 360, height: 640 },
   'small phone': { width: 375, height: 667 },
   phone: { width: 390, height: 844 },
   'big phone': { width: 430, height: 932 },

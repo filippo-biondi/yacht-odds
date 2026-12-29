@@ -2,6 +2,7 @@
   import ArrowLeft from '@lucide/svelte/icons/arrow-left';
   import Percent from '@lucide/svelte/icons/percent';
   import { load, newPlayer, type Bot } from './engine';
+  import Help from './Help.svelte';
   import HintsMenu from './HintsMenu.svelte';
   import { Play } from './play.svelte';
   import Review from './Review.svelte';
@@ -52,6 +53,7 @@
       </button>
       <HintsMenu />
     {/if}
+    <Help />
   </header>
 
   <main>
@@ -88,11 +90,16 @@
       max-width: 96rem;
     }
   }
+  /* On one line, closer together on a narrow phone */
   header {
     display: flex;
     align-items: center;
-    gap: 0.6rem;
+    gap: clamp(0.2rem, 1.2vw, 0.6rem);
     padding: 0.7rem var(--gap) 0;
+  }
+  h1,
+  .expected {
+    white-space: nowrap;
   }
   h1 {
     margin: 0 auto 0 0;
