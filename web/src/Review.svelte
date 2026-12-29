@@ -1,10 +1,12 @@
 <script lang="ts">
+  import ChevronRight from '@lucide/svelte/icons/chevron-right';
+  import { prefersReducedMotion } from 'svelte/motion';
   import { feedbackOn, isBest, luckInWords, signed } from './advice';
   import { BOX_NAMES } from './boxes';
   import Die from './Die.svelte';
   import type { Luck } from './engine';
   import type { Play } from './play.svelte';
-  import { splitScore } from './review';
+  import { keyMoments, splitScore } from './review';
   import Scoreboard from './Scoreboard.svelte';
 
   let { play }: { play: Play } = $props();
@@ -16,6 +18,16 @@
   const total = $derived(play.totals[play.shown].total);
   const rounds = $derived(play.review(play.shown));
   const split = $derived(splitScore(total, play.perfectAverage, rounds));
+
+  /** Each round on the page, to scroll to. */
+  const panels: HTMLElement[] = $state([]);
+
+  function goTo(round: number) {
+    const behavior = prefersReducedMotion.current ? 'auto' : 'smooth';
+    panels[round].scrollIntoView({ behavior });
+    // Which outlines it, as the last rounds can't scroll to the top
+    panels[round].focus({ preventScroll: true });
+  }
 
   /** The color of some luck, when it stands out. */
   function toneOf({ points }: Luck): 'good' | 'bad' | undefined {
@@ -36,18 +48,30 @@
   <!-- Anew for each player, so from the top -->
   {#key play.shown}
     <div class="scroll">
-      <section class="panel split">
-        <dl>
-          {@render part('Perfect average', split.average.toFixed(1))}
-          {@render part('Luck', signed(split.luck))}
-          {@render part('Given away', signed(-split.givenAway))}
-          {@render part('Score', String(total))}
-        </dl>
-      </section>
+      <div class="summary">
+        <section class="panel">
+          <dl>
+            {@render part('Perfect average', split.average.toFixed(1))}
+            {@render part('Luck', signed(split.luck))}
+            {@render part('Given away', signed(-split.givenAway))}
+            {@render part('Score', String(total))}
+          </dl>
+        </section>
+        <section class="panel">
+          <h2>Key moments</h2>
+          {#each keyMoments(rounds) as { round, title, detail, good }, place (place)}
+            <button class="moment" onclick={() => goTo(round)}>
+              <span>Round {round + 1} · {title}</span>
+              <span class={['numbers', good ? 'good' : 'bad']}>{detail}</span>
+              <ChevronRight size="1.2rem" />
+            </button>
+          {/each}
+        </section>
+      </div>
       <ol>
         {#each rounds as { rolls, luck }, round (round)}
           {const last = $derived(rolls[rolls.length - 1].made.decision)}
-          <li class="panel">
+          <li class="panel" tabindex="-1" bind:this={panels[round]}>
             <h2>
               Round {round + 1}
               {#if 'score' in last}
@@ -97,6 +121,36 @@
   .panel p {
     margin: 0.5rem 0 0;
     font-size: var(--text-small);
+  }
+  .panel:focus {
+    border-color: var(--player);
+    outline: none;
+  }
+  .summary {
+    display: grid;
+    gap: var(--gap-small);
+  }
+
+  /* What happened over its detail, and an arrow, as it leads to its round */
+  .moment {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    width: 100%;
+    margin-top: 0.5rem;
+    padding: 0.5rem 0.7rem;
+    border-radius: var(--radius-small);
+    font-size: var(--text-small);
+    text-align: left;
+  }
+  .moment :global(svg) {
+    grid-area: 1 / 2 / 3;
+    color: var(--muted);
+  }
+  @media (hover: hover) {
+    .moment:hover {
+      background-image: linear-gradient(var(--hover), var(--hover));
+    }
   }
 
   dl {
@@ -155,19 +209,19 @@
     color: var(--error);
   }
 
-  /* Given more than one column's width, as the game: the players and the split beside the rounds,
+  /* Given more than one column's width, as the game: the players and the summary beside the rounds,
      each scrolling by itself */
   @container frame (min-width: 32.5rem) {
     .review {
       grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
-      grid-template-areas: 'scoreboard rounds' 'split rounds';
+      grid-template-areas: 'scoreboard rounds' 'summary rounds';
       column-gap: var(--gap);
     }
     .scroll {
       display: contents;
     }
-    .split {
-      grid-area: split;
+    .summary {
+      grid-area: summary;
       align-self: start;
       max-height: 100%;
       overflow-y: auto;

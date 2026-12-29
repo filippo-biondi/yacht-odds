@@ -1,14 +1,23 @@
 // Perfect play's advice in words.
 
 import { SHORT_NAMES } from './boxes';
-import type { Advice, Category, Decision, Dice, Luck, RollReview, ValuedDecision } from './engine';
+import type {
+  Advice,
+  Category,
+  Decision,
+  Dice,
+  Held,
+  Luck,
+  RollReview,
+  ValuedDecision,
+} from './engine';
 
 /** A decision made with some dice, or about to be, and the best one with them: as the review has for
  * each roll. */
 export type Choice = Pick<RollReview, 'dice' | 'made' | 'best'>;
 
 /** The points of final score expected that a choice gives away. */
-function givenAway({ made, best }: Choice): number {
+export function givenAway({ made, best }: Choice): number {
   return best.expected - made.expected;
 }
 
@@ -17,11 +26,24 @@ export function isBest(choice: Choice): boolean {
   return givenAway(choice) < 0.05;
 }
 
+/** The faces of the dice held, in order, as "4 4 6": empty for none. */
+function facesHeld(held: Held, dice: Dice): string {
+  const faces = dice.filter((_, place) => held[place]);
+  return faces.sort().join(' ');
+}
+
 /** A decision in a few words: "hold 4 4 4", "roll them all", or the box to score. */
 function nameDecision(decision: Decision, dice: Dice): string {
   if ('score' in decision) return SHORT_NAMES[decision.score.category];
-  const faces = dice.filter((_, place) => decision.roll.held[place]).sort();
-  return faces.length > 0 ? `hold ${faces.join(' ')}` : 'roll them all';
+  const faces = facesHeld(decision.roll.held, dice);
+  return faces ? `hold ${faces}` : 'roll them all';
+}
+
+/** What a choice was, once made: "Held 4 4 4", "Rolled them all" or "Scored Sixes". */
+export function nameMade({ dice, made: { decision } }: Choice): string {
+  if ('score' in decision) return `Scored ${SHORT_NAMES[decision.score.category]}`;
+  const faces = facesHeld(decision.roll.held, dice);
+  return faces ? `Held ${faces}` : 'Rolled them all';
 }
 
 /** What to tell a player of the best decision with some dice. */
