@@ -16,7 +16,7 @@ import {
   type Totals,
   type Values,
 } from './engine';
-import { nameMove, type Choice } from './advice';
+import { nameDecision, type Choice } from './advice';
 import { bannerFor, type Banner } from './banner';
 import { settings } from './settings.svelte';
 
@@ -84,12 +84,12 @@ export class Play {
   );
   /** The advice to show before the person chooses. */
   readonly advice = $derived(settings.hints === 'live' ? this.#analysis : null);
-  /** What the person is about to do with the dice, against the best move: none without dice on the
+  /** What the person is about to do with the dice, against the best: none without dice on the
    * table or advice to go by. */
   readonly #choice: Choice | null = $derived.by(() => {
     if (!this.#analysis || !this.dice) return null;
     const { expected, expectedHolding, expectedScoring } = this.#analysis;
-    const best = nameMove(this.#analysis.best, this.dice);
+    const best = nameDecision(this.#analysis.best, this.dice);
     if (this.selected) {
       return { kind: 'score', best, cost: expected - expectedScoring[this.selected]! };
     }
@@ -196,7 +196,7 @@ export class Play {
   async playBots() {
     while (!this.isOver && this.current.bot !== null) {
       await pause(BOT_PAUSE_MS);
-      const next = this.#game.botMove(this.#values);
+      const next = this.#game.botDecision(this.#values);
       if ('roll' in next) {
         if (this.dice) {
           this.held = next.roll.held;
@@ -204,9 +204,9 @@ export class Play {
         }
         await this.#roll();
       } else {
-        this.selected = next.score;
+        this.selected = next.score.category;
         await pause(BOT_PAUSE_MS);
-        await this.#score(next.score);
+        await this.#score(next.score.category);
       }
     }
   }

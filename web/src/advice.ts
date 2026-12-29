@@ -1,14 +1,14 @@
 // Perfect play's advice in words.
 
 import { SHORT_NAMES } from './boxes';
-import type { Advice, Category, Chance, Dice, Move } from './engine';
+import type { Advice, Category, Chance, Decision, Dice } from './engine';
 
-/** What a player is about to do with the dice, or did, against the best move. */
+/** What a player is about to do with the dice, or did, against the best. */
 export interface Choice {
   /** Scoring them in a box, or rolling them, holding some or none: or nothing yet, when only
    * scoring is left and no box is selected. */
   kind: 'score' | 'hold' | 'rollAll' | 'nothing';
-  /** The best move, in words. */
+  /** The best decision, in words. */
   best: string;
   /** The points of final score expected that the choice gives away. */
   cost: number;
@@ -19,10 +19,10 @@ export function isBest({ cost }: Choice): boolean {
   return cost < 0.05;
 }
 
-/** A move in a few words: "hold 4 4 4", "roll them all", or the box to score. */
-export function nameMove(move: Move, dice: Dice): string {
-  if ('score' in move) return SHORT_NAMES[move.score];
-  const faces = dice.filter((_, place) => move.roll.held[place]).sort();
+/** A decision in a few words: "hold 4 4 4", "roll them all", or the box to score. */
+export function nameDecision(decision: Decision, dice: Dice): string {
+  if ('score' in decision) return SHORT_NAMES[decision.score.category];
+  const faces = dice.filter((_, place) => decision.roll.held[place]).sort();
   return faces.length > 0 ? `hold ${faces.join(' ')}` : 'roll them all';
 }
 

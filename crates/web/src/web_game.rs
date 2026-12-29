@@ -1,5 +1,5 @@
-//! A game, as the app plays it: its moves, and what it's at, to show and to save, typed as the
-//! game's and the engine's own types.
+//! A game, as the app plays it: its moves, where it is and what has happened, to show and to save,
+//! typed as the game's and the engine's own types.
 
 use engine::HoldIndex;
 use engine::advice::{Advice, BonusChance, advice, bonus_chance, box_odds};
@@ -8,7 +8,8 @@ use engine::odds::BoxChance;
 use engine::review::{TurnReview, review};
 use engine::state::State;
 use game::{
-    Bot, Category, Dice, Face, Game, GameState, Held, Move, Player, ScoreCard, Totals, TurnState,
+    Bot, Category, Decision, Dice, Face, Game, GameLog, GameState, Held, Player, ScoreCard, Totals,
+    TurnState,
 };
 use serde::Serialize;
 use tsify::{Ts, Tsify};
@@ -46,17 +47,21 @@ impl WebGame {
         })
     }
 
-    /// A game picked up where it was, from what `state()` gave.
-    pub fn resume(state: Ts<GameState>) -> Result<WebGame, JsError> {
-        let state = state.to_rust()?;
+    /// A game picked up where it was, from what `state()` and `log()` gave.
+    pub fn resume(state: Ts<GameState>, log: Ts<GameLog>) -> Result<WebGame, JsError> {
         Ok(WebGame {
-            game: Game::resume(state, random_face),
+            game: Game::resume(state.to_rust()?, log.to_rust()?, random_face),
         })
     }
 
-    /// What the game is at, to show it and to save it.
+    /// Where the game is, to show it and to save it.
     pub fn state(&self) -> Result<Ts<GameState>, JsError> {
         Ok(self.game.state().into_ts()?)
+    }
+
+    /// What has happened so far, to save it.
+    pub fn log(&self) -> Result<Ts<GameLog>, JsError> {
+        Ok(self.game.log().into_ts()?)
     }
 
     /// Whether every card is full.
@@ -79,11 +84,11 @@ impl WebGame {
         Ok(self.game.score(category.to_rust()?)?)
     }
 
-    /// The next move of the bot whose turn it is, by perfect play's values, for the app to show
-    /// and then make with `roll` or `score`: an error on a person's turn.
-    #[wasm_bindgen(js_name = botMove)]
-    pub fn bot_move(&self, values: &Values) -> Result<Ts<Move>, JsError> {
-        let next = bot::next_move(&self.game, values, js_sys::Math::random)?;
+    /// What the bot whose turn it is decides next, by perfect play's values, for the app to show
+    /// and then do with `roll` or `score`: an error on a person's turn.
+    #[wasm_bindgen(js_name = botDecision)]
+    pub fn bot_decision(&self, values: &Values) -> Result<Ts<Decision>, JsError> {
+        let next = bot::next_decision(&self.game, values, js_sys::Math::random)?;
         Ok(next.into_ts()?)
     }
 

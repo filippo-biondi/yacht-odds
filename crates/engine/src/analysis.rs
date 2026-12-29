@@ -3,7 +3,7 @@
 
 use std::collections::BTreeMap;
 
-use game::{Category, Dice, Held, Move, Rules, TurnState};
+use game::{Category, Decision, Dice, Held, Rules, TurnState};
 use serde::Serialize;
 
 use crate::endings::Endings;
@@ -71,6 +71,24 @@ impl<'a> Analysis<'a> {
         self.values.scoring(self.turn.state(), dice, category)
     }
 
+    /// The points expected to come after a decision made where the turn is.
+    ///
+    /// # Panics
+    ///
+    /// If it can't be made there: scoring before the first roll, or holding all five dice to roll.
+    pub fn expected_after(&self, state: &TurnState, decision: Decision) -> f64 {
+        match decision {
+            Decision::Roll { held } => {
+                let hold = HoldIndex::of_turn(state, held).expect("four dice held at most");
+                self.expected_holding(state, hold)
+            }
+            Decision::Score { category } => match state {
+                TurnState::Start => panic!("no dice to score yet"),
+                TurnState::Rolled { dice, .. } => self.expected_scoring(dice, category),
+            },
+        }
+    }
+
     /// The box for these dice worth the most; of those worth the same, the first on the card.
     pub fn best_choice(&self, dice: &Dice) -> Category {
         self.turn.best_choice(HandIndex::from(dice))
@@ -99,43 +117,45 @@ impl<'a> Analysis<'a> {
         }
     }
 
-    /// The move perfect play makes from where the turn is, its dice held by their place: of the
-    /// dice alike, those `held` now first.
-    pub fn best_move(&self, state: &TurnState, held: Held) -> Move {
+    /// What perfect play decides where the turn is, its dice held by their place: of the dice
+    /// alike, those `held` now first.
+    pub fn best_decision(&self, state: &TurnState, held: Held) -> Decision {
         match state {
-            TurnState::Start => Move::Roll { held: [false; 5] },
+            TurnState::Start => Decision::Roll { held: [false; 5] },
             TurnState::Rolled { dice, .. } => match self.best_hold(state) {
-                Some(hold) if !self.should_stop(state) => Move::Roll {
+                Some(hold) if !self.should_stop(state) => Decision::Roll {
                     held: dice.holding(hold.faces(), held),
                 },
-                _ => Move::Score(self.best_choice(dice)),
+                _ => Decision::Score {
+                    category: self.best_choice(dice),
+                },
             },
         }
     }
 
-    /// Every move from where the turn is, with the final score expected after it: each choice,
-    /// and each hold while a roll is left, its dice held by their place, those `held` now first.
-    /// Before the first roll, only rolling them all.
-    pub fn moves(&self, state: &TurnState, held: Held) -> Vec<(Move, f64)> {
+    /// Every decision that can be made where the turn is, with the final score expected after it: each
+    /// choice, and each hold while a roll is left, its dice held by their place, those `held` now
+    /// first. Before the first roll, only rolling them all.
+    pub fn decisions(&self, state: &TurnState, held: Held) -> Vec<(Decision, f64)> {
         let TurnState::Rolled { dice, rolls_left } = state else {
-            return vec![(Move::Roll { held: [false; 5] }, self.expected(state))];
+            return vec![(Decision::Roll { held: [false; 5] }, self.expected(state))];
         };
         let card = self.turn.state();
         let score = |category| {
             (
-                Move::Score(category),
+                Decision::Score { category },
                 self.values.scoring(card, dice, category),
             )
         };
-        let mut moves: Vec<(Move, f64)> = card.allowed(dice).map(score).collect();
+        let mut decisions: Vec<(Decision, f64)> = card.allowed(dice).map(score).collect();
         if *rolls_left > 0 {
             for &hold in ROLLS.holds_of(HandIndex::from(dice)) {
                 let worth = self.expected_holding(state, hold);
                 let held = dice.holding(hold.faces(), held);
-                moves.push((Move::Roll { held }, worth));
+                decisions.push((Decision::Roll { held }, worth));
             }
         }
-        moves
+        decisions
     }
 
     /// How lucky a roll was, from where the turn was before it, holding these dice, to the dice it

@@ -3,7 +3,7 @@
 
 use std::collections::BTreeMap;
 
-use game::{Category, Game, Held, Move, Refusal, Rules, TurnState};
+use game::{Category, Decision, Game, Held, Refusal, Rules, TurnState};
 use serde::Serialize;
 
 use crate::HoldIndex;
@@ -30,9 +30,9 @@ pub struct Advice {
     /// roll.
     #[cfg_attr(feature = "web", tsify(type = "Partial<Record<Category, number>>"))]
     pub expected_scoring: BTreeMap<Category, f64>,
-    /// The move perfect play makes: the dice to hold for the next roll, those held now first, or
+    /// What perfect play decides: the dice to hold for the next roll, those held now first, or
     /// the box to score them in.
-    pub best: Move,
+    pub best: Decision,
     /// Each box perfect play may end the turn in, with its chance.
     #[cfg_attr(feature = "web", tsify(type = "Partial<Record<Category, Chance>>"))]
     pub aims: BTreeMap<Category, Chance>,
@@ -61,7 +61,7 @@ pub fn advice(game: &Game, held: Held, values: &StateValues) -> Result<Advice, R
         expected_holding: HoldIndex::of_turn(&state, held)
             .map(|hold| total + analysis.expected_holding(&state, hold)),
         expected_scoring,
-        best: analysis.best_move(&state, held),
+        best: analysis.best_decision(&state, held),
         aims: analysis.aims(&state),
     })
 }

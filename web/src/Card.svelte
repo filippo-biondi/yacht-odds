@@ -45,7 +45,7 @@
 
   /** The box perfect play scores the dice in now, on the card it's for. */
   const best = $derived(
-    live && play.advice && 'score' in play.advice.best ? play.advice.best.score : null,
+    live && play.advice && 'score' in play.advice.best ? play.advice.best.score.category : null,
   );
 
   function offered(category: Category): number | undefined {

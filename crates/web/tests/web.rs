@@ -65,13 +65,18 @@ fn a_game_is_played_saved_and_picked_up_again() {
         .as_f64()
         .expect("a number");
     assert!(total >= 5.0, "{total}");
-    let saved = game.state().expect("what the game is at");
-    let text = json(&saved.js_value());
-    assert!(text.contains(r#""current":1"#), "{text}");
-    assert!(text.contains(r#""chance""#), "{text}");
-    let resumed = WebGame::resume(saved).expect("a saved game");
-    let resumed_state = resumed.state().expect("what it's at");
-    assert_eq!(json(&resumed_state.js_value()), text);
+    let state = game.state().expect("where the game is");
+    let state_text = json(&state.js_value());
+    assert!(state_text.contains(r#""current":1"#), "{state_text}");
+    let log = game.log().expect("what has happened");
+    let log_text = json(&log.js_value());
+    let scored = r#""decision":{"score":{"category":"chance"}}"#;
+    assert!(log_text.contains(scored), "{log_text}");
+    let resumed = WebGame::resume(state, log).expect("a saved game");
+    let resumed_state = resumed.state().expect("where it is");
+    assert_eq!(json(&resumed_state.js_value()), state_text);
+    let resumed_log = resumed.log().expect("what has happened");
+    assert_eq!(json(&resumed_log.js_value()), log_text);
 }
 
 #[wasm_bindgen_test]
@@ -95,7 +100,7 @@ fn field(plain: &JsValue, name: &str) -> JsValue {
 fn the_advice_is_where_the_turn_is() {
     let values = Values::new(&StateValues::zeros().to_bytes()).expect("values");
     let mut game = WebGame::new(players(r#"[{"name": "Ann", "bot": null}]"#)).expect("a player");
-    // Before the first roll, the best move is to roll them all
+    // Before the first roll, the best is to roll them all
     let before = game.advice(plain(NONE_HELD), &values).expect("advice");
     let before = before.js_value();
     assert_eq!(
@@ -110,7 +115,8 @@ fn the_advice_is_where_the_turn_is() {
     let best = field(&advice, "best");
     let roll = field(&best, "roll");
     if roll.is_undefined() {
-        assert!(field(&best, "score").as_string().is_some(), "a box");
+        let category = field(&field(&best, "score"), "category");
+        assert!(category.as_string().is_some(), "a box");
     } else {
         assert_eq!(Array::from(&field(&roll, "held")).length(), 5);
     }
@@ -148,61 +154,53 @@ fn each_open_box_has_its_odds() {
 }
 
 #[wasm_bindgen_test]
-fn bots_play_a_game_through_move_by_move() {
+fn bots_play_a_game_through() {
     let values = Values::new(&StateValues::zeros().to_bytes()).expect("values");
     let bots = players(r#"[{"name": "Ann", "bot": "optimal"}, {"name": "Bob", "bot": "easy"}]"#);
     let mut game = WebGame::new(bots).expect("two bots");
     // 26 turns, each of 1 to 3 rolls and a score
-    let mut moves = 0;
-    while !game.is_over() && moves < 26 * 4 {
-        // Made as the app makes it: rolling the dice it holds, or scoring them in its box
-        let next = game.bot_move(&values).expect("a bot's move").js_value();
+    let mut decisions = 0;
+    while !game.is_over() && decisions < 26 * 4 {
+        // Done as the app does it: rolling the dice it holds, or scoring them in its box
+        let next = game.bot_decision(&values).expect("a decision").js_value();
         let roll = field(&next, "roll");
         if roll.is_undefined() {
-            let category = Ts::new_unchecked(field(&next, "score"));
+            let category = Ts::new_unchecked(field(&field(&next, "score"), "category"));
             game.score(category).expect("an open box");
         } else {
             game.roll(field(&roll, "held")).expect("a roll left");
         }
-        moves += 1;
+        decisions += 1;
     }
-    assert!(game.is_over(), "{moves} moves");
-    assert!(game.bot_move(&values).is_err(), "the game is over");
+    assert!(game.is_over(), "{decisions} decisions");
+    assert!(game.bot_decision(&values).is_err(), "the game is over");
     assert!(!game.winners().is_empty(), "a winner");
     assert!(
         game.advice(plain(NONE_HELD), &values).is_err(),
         "the game is over"
     );
     let people = WebGame::new(players(r#"[{"name": "Ann", "bot": null}]"#)).expect("a person");
-    assert!(people.bot_move(&values).is_err(), "a person's turn");
+    assert!(people.bot_decision(&values).is_err(), "a person's turn");
 }
 
 #[wasm_bindgen_test]
-fn the_review_goes_over_each_turn_the_one_in_play_last() {
+fn the_review_goes_over_each_decision() {
     let values = Values::new(&StateValues::zeros().to_bytes()).expect("values");
     let mut game = WebGame::new(players(r#"[{"name": "Ann", "bot": null}]"#)).expect("a player");
-    assert!(game.review(&values).expect("a review").is_empty());
     game.roll(plain(NONE_HELD)).expect("the first roll");
     game.roll(plain("[true, false, false, false, false]"))
         .expect("the second roll");
     game.score(ts(r#""chance""#)).expect("an open box");
-    game.roll(plain(NONE_HELD))
-        .expect("the next turn's first roll");
     let turns = game.review(&values).expect("a review");
-    assert_eq!(turns.len(), 2);
-    // The turn scored: its two rolls, and how it ended
-    let scored = turns[0].js_value();
-    assert_eq!(Array::from(&field(&scored, "rolls")).length(), 2);
-    let end = field(&scored, "end");
+    assert_eq!(turns.len(), 1);
+    let rolls = Array::from(&field(&turns[0].js_value(), "rolls"));
+    assert_eq!(rolls.length(), 2);
+    let last = rolls.get(1);
     assert_eq!(
-        field(&end, "category").as_string().as_deref(),
-        Some("chance")
+        json(&field(&last, "made")),
+        r#"{"score":{"category":"chance"}}"#
     );
-    assert!(field(&field(&end, "luck"), "points").as_f64().is_some());
-    // The turn in play, as far as it went
-    let in_play = turns[1].js_value();
-    assert_eq!(Array::from(&field(&in_play, "rolls")).length(), 1);
-    assert!(field(&in_play, "end").is_null());
+    assert!(field(&last, "givenAway").as_f64().is_some(), "a number");
 }
 
 #[wasm_bindgen_test]

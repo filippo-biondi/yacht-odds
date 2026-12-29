@@ -3,7 +3,7 @@ use engine::analysis::Analysis;
 use engine::state::State;
 use game::Category::*;
 use game::Face::*;
-use game::{Game, Move, Player, Refusal};
+use game::{Decision, Game, Player, Refusal};
 
 use crate::VALUES;
 
@@ -23,14 +23,14 @@ fn the_advice_is_perfect_plays_move_and_final_score() {
     let analysis = Analysis::new(&VALUES, State::of(&game.current().card));
     assert_eq!(
         advice_now.best,
-        analysis.best_move(&game.turn(), [false; 5])
+        analysis.best_decision(&game.turn(), [false; 5])
     );
     // Nothing on the card yet: the final score is all to come
     assert_eq!(advice_now.expected, analysis.expected(&game.turn()));
-    // Rerolling them all is worth no more than the best move
+    // Rerolling them all is worth no more than the best decision
     let holding_none = advice_now.expected_holding.expect("dice to roll");
     assert!(holding_none <= advice_now.expected + 1e-9, "{holding_none}");
-    // Of the boxes, all open, the best is worth what the best move is: scoring the straight
+    // Of the boxes, all open, the best is worth what the best decision is: scoring the straight
     assert_eq!(advice_now.expected_scoring.len(), 13);
     assert_eq!(
         advice_now.expected_scoring[&LargeStraight],
@@ -42,11 +42,11 @@ fn the_advice_is_perfect_plays_move_and_final_score() {
     let mut over = Game::new(vec![Player::new("Ann", None)], || Six);
     while !over.is_over() {
         let analysis = Analysis::new(&VALUES, State::of(&over.current().card));
-        let played = match analysis.best_move(&over.turn(), [false; 5]) {
-            Move::Roll { held } => over.roll(held),
-            Move::Score(category) => over.score(category),
+        let played = match analysis.best_decision(&over.turn(), [false; 5]) {
+            Decision::Roll { held } => over.roll(held),
+            Decision::Score { category } => over.score(category),
         };
-        played.expect("perfect play's move");
+        played.expect("a decision the rules take");
     }
     assert_eq!(advice(&over, [false; 5], &VALUES), Err(Refusal::Over));
 }

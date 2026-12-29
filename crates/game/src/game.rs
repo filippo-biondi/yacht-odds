@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
-use crate::{Category, Dice, Face, Held, ScoreCard, TurnState};
+use crate::{Category, Dice, Face, GameLog, Held, ScoreCard, TurnState};
 
 /// A bot, by how well it plays.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -21,18 +21,18 @@ pub enum Bot {
     Optimal,
 }
 
-/// A move in a turn: hold these dice, by their place on the table, and roll the others, or score
-/// the dice in a box.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+/// What a player decides with the dice: to hold these, by their place on the table, and roll the
+/// others, or to score them in a box.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(
     feature = "web",
     derive(tsify::Tsify),
     tsify(hashmap_as_object, missing_as_null)
 )]
-pub enum Move {
+pub enum Decision {
     Roll { held: Held },
-    Score(Category),
+    Score { category: Category },
 }
 
 /// Someone at the table: a person, or a bot that plays for itself.
@@ -96,34 +96,8 @@ impl std::fmt::Display for Refusal {
 
 impl std::error::Error for Refusal {}
 
-/// A step of the game, as it happened: enough to go over each turn again, roll by roll.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", rename_all_fields = "camelCase")]
-#[cfg_attr(
-    feature = "web",
-    derive(tsify::Tsify),
-    tsify(hashmap_as_object, missing_as_null)
-)]
-pub enum Step {
-    /// A player rolled the dice not held, those held by their place on the table, and got these
-    /// dice. Where the turn was before it comes from the steps before: the turn's start for its first
-    /// roll, else the dice the roll before gave.
-    Roll {
-        player: usize,
-        held: Held,
-        dice: Dice,
-    },
-    /// A player scored these dice in a box.
-    Score {
-        player: usize,
-        dice: Dice,
-        category: Category,
-    },
-}
-
-/// What a game is at, all that saving it keeps: the players, whose turn it is, where the turn is,
-/// the dice held for its last roll, and the steps so far. The dice held for the next roll are the
-/// player's choice until they roll, not the game's.
+/// Where a game is, all it takes to go on playing it: the players, whose turn it is and where the
+/// turn is. The dice held for the next roll are the player's choice until they roll, not the game's.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(
@@ -136,15 +110,13 @@ pub struct GameState {
     /// Whose turn it is, by their place at the table.
     current: usize,
     turn: TurnState,
-    /// The dice held for the turn's last roll, by their place: none before its first.
-    last_held: Held,
-    /// Every step so far, the first first.
-    log: Vec<Step>,
 }
 
-/// A game in play: what it's at, and where its dice's faces come from, for as long as that lasts.
+/// A game in play: where it is and how it got there, which only change together, and where its
+/// dice's faces come from, for as long as that lasts.
 pub struct Game<'a> {
     state: GameState,
+    log: GameLog,
     /// Each face a rolled die shows: at random in play, chosen in tests.
     random_face: Box<dyn FnMut() -> Face + 'a>,
 }
@@ -157,24 +129,32 @@ impl<'a> Game<'a> {
             players,
             current: 0,
             turn: TurnState::Start,
-            last_held: [false; 5],
-            log: Vec::new(),
         };
-        Game::resume(state, random_face)
+        Game::resume(state, GameLog::default(), random_face)
     }
 
     /// A game saved, picked up again where it was, each rolled die showing the next of
     /// `random_face`.
-    pub fn resume(state: GameState, random_face: impl FnMut() -> Face + 'a) -> Game<'a> {
+    pub fn resume(
+        state: GameState,
+        log: GameLog,
+        random_face: impl FnMut() -> Face + 'a,
+    ) -> Game<'a> {
         Game {
             state,
+            log,
             random_face: Box::new(random_face),
         }
     }
 
-    /// What the game is at, to save it.
+    /// Where the game is.
     pub fn state(&self) -> &GameState {
         &self.state
+    }
+
+    /// What has happened so far.
+    pub fn log(&self) -> &GameLog {
+        &self.log
     }
 
     pub fn players(&self) -> &[Player] {
@@ -190,14 +170,13 @@ impl<'a> Game<'a> {
         self.state.turn
     }
 
-    /// The dice held for the turn's last roll, by their place: none before its first.
+    /// The dice held for the turn's last roll, by their place: none for its first.
     pub fn last_held(&self) -> Held {
-        self.state.last_held
-    }
-
-    /// Every step so far, the first first.
-    pub fn log(&self) -> &[Step] {
-        &self.state.log
+        match self.log.last_decision() {
+            Some(Decision::Roll { held }) => held,
+            // The score that ended the turn before, or nothing yet
+            Some(Decision::Score { .. }) | None => [false; 5],
+        }
     }
 
     /// Whether every card is full.
@@ -240,20 +219,18 @@ impl<'a> Game<'a> {
             return Err(Refusal::AllHeld);
         }
         let (turn, random_face) = (self.state.turn, &mut self.random_face);
+        // The first roll decides nothing: there are no dice to hold yet
+        if let TurnState::Rolled { dice, .. } = turn {
+            self.log.add(dice, Decision::Roll { held });
+        }
         let dice = Dice::new(std::array::from_fn(|die| match turn {
             TurnState::Rolled { dice, .. } if held[die] => dice[die],
             _ => random_face(),
         }));
-        self.state.log.push(Step::Roll {
-            player: self.state.current,
-            held,
-            dice,
-        });
         self.state.turn = TurnState::Rolled {
             dice,
             rolls_left: rolls_left - 1,
         };
-        self.state.last_held = held;
         Ok(())
     }
 
@@ -267,14 +244,9 @@ impl<'a> Game<'a> {
         };
         let card = &mut self.state.players[self.state.current].card;
         card.score(category, &dice)?;
-        self.state.log.push(Step::Score {
-            player: self.state.current,
-            dice,
-            category,
-        });
+        self.log.add(dice, Decision::Score { category });
         self.state.current = (self.state.current + 1) % self.state.players.len();
         self.state.turn = TurnState::Start;
-        self.state.last_held = [false; 5];
         Ok(())
     }
 

@@ -2,7 +2,7 @@ use engine::advice::bonus_chance;
 use engine::analysis::Analysis;
 use engine::state::State;
 use game::Face::*;
-use game::{Face, Game, Move, Player, ScoreCard};
+use game::{Decision, Face, Game, Player, ScoreCard};
 
 use crate::VALUES;
 
@@ -10,11 +10,11 @@ use crate::VALUES;
 fn play(game: &mut Game) {
     while !game.is_over() {
         let analysis = Analysis::new(&VALUES, State::of(&game.current().card));
-        let played = match analysis.best_move(&game.turn(), [false; 5]) {
-            Move::Roll { held } => game.roll(held),
-            Move::Score(category) => game.score(category),
+        let played = match analysis.best_decision(&game.turn(), [false; 5]) {
+            Decision::Roll { held } => game.roll(held),
+            Decision::Score { category } => game.score(category),
         };
-        played.expect("perfect play's move");
+        played.expect("a decision the rules take");
     }
 }
 

@@ -1,6 +1,9 @@
 use game::Category::*;
 use game::Face::*;
-use game::{Bot, Dice, Face, Game, GameState, Player, Refusal, Step, TurnState};
+use game::{
+    Bot, Decision, Dice, Face, Game, GameLog, GameState, Player, Refusal, RollLog, ScoreCard,
+    TurnLog, TurnState,
+};
 
 /// No die held, by their place, as before the first roll.
 const NONE_HELD: [bool; 5] = [false; 5];
@@ -66,37 +69,54 @@ fn the_held_dice_stay_as_the_others_roll() {
 }
 
 #[test]
-fn the_log_keeps_each_roll_and_score_in_order() {
+fn the_log_keeps_what_was_decided_with_each_roll() {
     let mut chosen = [One, Two, Three, Four, Five, Six, Six, Six].into_iter();
     let faces = move || chosen.next().expect("a face chosen");
     let mut game = Game::new(vec![Player::new("Ann", None)], faces);
-    // A move refused leaves no step
+    // Nothing is decided by a move refused, nor by the first roll
     assert_eq!(game.score(Chance), Err(Refusal::NotRolled));
-    assert!(game.log().is_empty());
     game.roll(NONE_HELD).expect("the first roll");
-    game.roll([true, false, true, false, false])
-        .expect("the second roll");
+    assert!(game.log().turns.is_empty());
+    let held = [true, false, true, false, false];
+    game.roll(held).expect("the second roll");
     game.score(Chance).expect("an open box");
-    let first = Dice::new([One, Two, Three, Four, Five]);
-    let second = Dice::new([One, Six, Three, Six, Six]);
-    let steps = [
-        Step::Roll {
-            player: 0,
-            held: [false; 5],
-            dice: first,
+    let rolls = vec![
+        RollLog {
+            dice: Dice::new([One, Two, Three, Four, Five]),
+            decision: Decision::Roll { held },
         },
-        Step::Roll {
-            player: 0,
-            held: [true, false, true, false, false],
-            dice: second,
-        },
-        Step::Score {
-            player: 0,
-            dice: second,
-            category: Chance,
+        RollLog {
+            dice: Dice::new([One, Six, Three, Six, Six]),
+            decision: Decision::Score { category: Chance },
         },
     ];
-    assert_eq!(game.log(), steps);
+    assert_eq!(game.log().turns, [TurnLog { rolls }]);
+}
+
+#[test]
+fn the_log_gives_the_cards_of_the_state() {
+    let players = vec![Player::new("Ann", None), Player::new("Bob", None)];
+    let mut game = Game::new(players, faces(8));
+    while !game.is_over() {
+        game.roll(NONE_HELD).expect("the first roll");
+        game.roll([true, false, false, true, false])
+            .expect("the second roll");
+        let (&category, _) = game.choices().first_key_value().expect("an open box");
+        game.score(category).expect("an open box");
+    }
+    let mut cards = [ScoreCard::default(), ScoreCard::default()];
+    for (number, turn) in game.log().turns.iter().enumerate() {
+        let last = turn.rolls.last().expect("a roll");
+        let Decision::Score { category } = last.decision else {
+            panic!("a turn not scored")
+        };
+        cards[number % 2]
+            .score(category, &last.dice)
+            .expect("an open box");
+    }
+    for (card, player) in cards.iter().zip(game.players()) {
+        assert_eq!(*card, player.card);
+    }
 }
 
 #[test]
@@ -111,10 +131,11 @@ fn a_game_saved_picks_up_where_it_was() {
         .expect("the second roll");
     game.score(Chance).expect("an open box");
     game.roll(NONE_HELD).expect("Bob's first roll");
-    let saved = serde_json::to_string(game.state()).expect("saved");
-    let state: GameState = serde_json::from_str(&saved).expect("loaded");
-    let mut resumed = Game::resume(state, faces(6));
+    let saved = serde_json::to_string(&(game.state(), game.log())).expect("saved");
+    let (state, log): (GameState, GameLog) = serde_json::from_str(&saved).expect("loaded");
+    let mut resumed = Game::resume(state, log, faces(6));
     assert_eq!(resumed.state(), game.state());
+    assert_eq!(resumed.log(), game.log());
     resumed
         .roll([true, false, false, false, false])
         .expect("Bob's second roll");
