@@ -2,14 +2,13 @@
   import ArrowDown from '@lucide/svelte/icons/arrow-down';
   import ArrowUp from '@lucide/svelte/icons/arrow-up';
   import type { Play } from './play.svelte';
-  import { settings } from './settings.svelte';
 
   let { play }: { play: Play } = $props();
 </script>
 
 <!-- Over the scoreboard, so that it covers neither the boxes nor the dice: a tap uncovers it -->
 <div role="status">
-  {#if play.banner && settings.odds}
+  {#if play.banner && play.settings.odds}
     <button
       class={{ banner: true, lucky: play.banner.lucky }}
       style="--player: var(--p{play.banner.player})"

@@ -53,6 +53,20 @@ export function mainButton(page: Page): Locator {
   return page.locator('.actions .primary');
 }
 
+/** Opens the example turn, from the help. */
+export async function openExample(page: Page) {
+  await page.getByRole('button', { name: 'Help' }).click();
+  await page.getByRole('button', { name: 'Play an example turn' }).click();
+}
+
+/** What the example turn asks to press, in order. */
+export function exampleMoves(page: Page): Locator[] {
+  const button = mainButton(page);
+  const die = (place: number) => page.locator('button.die').nth(place);
+  const sixes = page.getByRole('button', { name: /^Sixes/ });
+  return [button, die(0), die(2), button, die(3), button, sixes, button];
+}
+
 /** The boxes the dice may be scored in. */
 export function openBoxes(page: Page): Locator {
   return page.locator('.cell.offered');

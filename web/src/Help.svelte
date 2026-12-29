@@ -9,6 +9,8 @@
   import { HINTS } from './hints';
   import { LOWER_BOXES, TURN, UPPER_BOXES, type Example } from './rules';
 
+  let { onexample }: { onexample: () => void } = $props();
+
   const TABS = { rules: 'Rules', boxes: 'Boxes', odds: 'Odds', hints: 'Hints' };
 
   type Tab = keyof typeof TABS;
@@ -73,6 +75,14 @@
                 {@render example(step)}
               {/each}
             </ul>
+            <button
+              class="primary play"
+              popovertarget="help"
+              popovertargetaction="hide"
+              onclick={onexample}
+            >
+              Play an example turn
+            </button>
             <h3>If you roll another Yacht</h3>
             <ul>
               <HelpCard name="100 extra points">
@@ -282,6 +292,11 @@
     grid-auto-flow: column;
     grid-template-rows: repeat(7, auto);
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .play {
+    display: block;
+    margin: 0.9rem auto 0;
   }
 
   /* In a card's text */

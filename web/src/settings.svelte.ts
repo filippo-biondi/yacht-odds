@@ -1,6 +1,6 @@
 // What the players choose of how the app shows the game, remembered by the browser.
 
-interface Settings {
+export interface Settings {
   /** When perfect play's advice shows: before each choice, only after it, or never. */
   hints: 'live' | 'after' | 'off';
   /** Whether each open box shows how likely it is this turn. */

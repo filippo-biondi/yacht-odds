@@ -1,7 +1,16 @@
 // The game fits every screen: without scrolling, overlapping, cutting text or moving as it's played.
 
 import { expect, test, type Page } from '@playwright/test';
-import { mainButton, openBoxes, playBots, playTurn, rigDice, startGame } from './app';
+import {
+  exampleMoves,
+  mainButton,
+  openBoxes,
+  openExample,
+  playBots,
+  playTurn,
+  rigDice,
+  startGame,
+} from './app';
 
 const SCREENS = {
   'narrow phone': { width: 360, height: 640 },
@@ -50,7 +59,8 @@ function problems(page: Page): Promise<string[]> {
     for (const text of document.querySelectorAll<HTMLElement>(
       '.cell .name, .label, .hint, .banner span',
     )) {
-      if (text.scrollWidth > text.clientWidth) found.push(`"${text.innerText}" is cut`);
+      const cut = text.scrollWidth > text.clientWidth || text.scrollHeight > text.clientHeight + 1;
+      if (cut) found.push(`"${text.innerText}" is cut`);
     }
     return found;
   });
@@ -95,6 +105,24 @@ for (const [screen, viewport] of Object.entries(SCREENS)) {
       await expect(page.locator('.banner')).toBeVisible();
       expect(await problems(page)).toEqual([]);
       expect(await positions(page)).toEqual(before);
+    });
+
+    test('fits an example turn, step by step', async ({ page }) => {
+      const places = async () =>
+        Promise.all(['.card', '.dice', '.actions'].map((part) => page.locator(part).boundingBox()));
+      await startGame(page, 1);
+      await openExample(page);
+      await expect(page.locator('.explanation')).toBeVisible();
+      const before = await places();
+      for (const move of exampleMoves(page)) {
+        expect(await problems(page)).toEqual([]);
+        await move.click();
+        // The pause after a score
+        await page.clock.runFor(1000);
+        expect(await places()).toEqual(before);
+      }
+      expect(await problems(page)).toEqual([]);
+      await expect(page.getByRole('button', { name: 'Done' })).toBeVisible();
     });
 
     test('fits the longest hint', async ({ page }) => {

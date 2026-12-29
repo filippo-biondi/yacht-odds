@@ -3,7 +3,6 @@
 
 import { prefersReducedMotion } from 'svelte/motion';
 import {
-  Game,
   rollLuck,
   type Advice,
   type BonusOdds,
@@ -11,6 +10,7 @@ import {
   type Category,
   type Decision,
   type Dice,
+  type Game,
   type GameState,
   type Held,
   type Player,
@@ -20,7 +20,7 @@ import {
 } from './engine';
 import type { Choice } from './advice';
 import { bannerFor, type Banner } from './banner';
-import { settings } from './settings.svelte';
+import { settings, type Settings } from './settings.svelte';
 
 /** How long a bot pauses before each move, and between holding dice and rolling, so its turn can
  * be followed. */
@@ -37,6 +37,8 @@ const NONE_HELD: Held = [false, false, false, false, false];
 export class Play {
   readonly #game: Game;
   readonly #values: Values;
+  /** What to show of the odds and the hints. */
+  readonly settings: Settings;
 
   /** The game as it shows, which everything below follows: a roll changes it once the dice land.
    * Svelte can't see the engine's game change, so each change sets this anew. */
@@ -80,12 +82,12 @@ export class Play {
   /** Perfect play's advice for the person to move, holding the dice they hold: none on a bot's
    * turn, or with the hints off. */
   readonly #analysis: Advice | null = $derived.by(() =>
-    settings.hints !== 'off' && this.isPersonsTurn
+    this.settings.hints !== 'off' && this.isPersonsTurn
       ? this.#shown.game.advice([...this.held], this.#values)
       : null,
   );
   /** The advice to show before the person chooses. */
-  readonly advice = $derived(settings.hints === 'live' ? this.#analysis : null);
+  readonly advice = $derived.by(() => (this.settings.hints === 'live' ? this.#analysis : null));
   /** What the person is about to decide: to score the box selected or, with none, to roll, holding
    * the dice held. None without a roll to make. */
   readonly #decision: Decision | null = $derived.by(() => {
@@ -100,15 +102,19 @@ export class Play {
     return { dice: this.dice, made, best: this.#analysis.best };
   });
   /** The choice to weigh before the person makes it. */
-  readonly choice = $derived(settings.hints === 'live' ? this.#choice : null);
+  readonly choice = $derived.by(() => (this.settings.hints === 'live' ? this.#choice : null));
   /** The last choice made, until the next one is begun, or the next turn. */
   #lastChoice: Choice | null = $state(null);
   /** The choice to tell the person about after it. */
-  readonly feedback = $derived(settings.hints === 'after' ? this.#lastChoice : null);
+  readonly feedback = $derived.by(() =>
+    this.settings.hints === 'after' ? this.#lastChoice : null,
+  );
 
-  constructor(players: Player[], values: Values) {
-    this.#game = new Game(players);
+  /** A game to play, by what the players chose to be shown unless told otherwise. */
+  constructor(game: Game, values: Values, shown: Settings = settings) {
+    this.#game = game;
     this.#values = values;
+    this.settings = shown;
     this.#update();
   }
 
@@ -218,11 +224,6 @@ export class Play {
   /** A player's turns so far gone over. */
   review(player: number): TurnReview[] {
     return this.#game.review(player, this.#values);
-  }
-
-  /** Frees the engine's game, which JavaScript's garbage collector can't: once it's done with. */
-  free() {
-    this.#game.free();
   }
 
   /** Rolls the dice not held, and shows the game once they land. */

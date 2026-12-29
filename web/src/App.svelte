@@ -1,7 +1,8 @@
 <script lang="ts">
   import ArrowLeft from '@lucide/svelte/icons/arrow-left';
   import Percent from '@lucide/svelte/icons/percent';
-  import { load, newPlayer, type Bot } from './engine';
+  import { Game, load, newPlayer, type Bot } from './engine';
+  import { newExample, stepOf } from './example';
   import Help from './Help.svelte';
   import HintsMenu from './HintsMenu.svelte';
   import { Play } from './play.svelte';
@@ -16,14 +17,24 @@
   /** Whether the game, once over, is being gone over. */
   let reviewing = $state(false);
 
+  /** The example being played, over whatever was shown: none for most. */
+  let example: Play | undefined = $state();
+
+  async function startExample() {
+    example = newExample(await values);
+  }
+
+  function endExample() {
+    example = undefined;
+  }
+
   function newGame() {
-    play?.free();
     play = undefined;
   }
 
   async function start(entries: { name: string; bot: Bot | null }[]) {
     const players = entries.map((entry) => newPlayer(entry.name, entry.bot));
-    play = new Play(players, await values);
+    play = new Play(new Game(players), await values);
     // A bot may play first
     play.playBots();
   }
@@ -31,7 +42,12 @@
 
 <div class="app">
   <header>
-    {#if reviewing}
+    {#if example}
+      <button class="icon on" aria-label="Leave the example" onclick={endExample}>
+        <ArrowLeft size="1.4rem" />
+      </button>
+      <h1>Example turn</h1>
+    {:else if reviewing}
       <button class="icon on" aria-label="Back to the game" onclick={() => (reviewing = false)}>
         <ArrowLeft size="1.4rem" />
       </button>
@@ -39,7 +55,7 @@
     {:else}
       <h1>Yacht <span>Odds</span></h1>
     {/if}
-    {#if play && !reviewing}
+    {#if play && !reviewing && !example}
       {#if play.advice}
         <span class="expected numbers">Expect {play.advice.best.expected.toFixed(1)}</span>
       {/if}
@@ -53,14 +69,16 @@
       </button>
       <HintsMenu />
     {/if}
-    <Help />
+    <Help onexample={startExample} />
   </header>
 
   <main>
     {#await values}
       <p class="loading">Loading perfect play…</p>
     {:then}
-      {#if play && reviewing}
+      {#if example}
+        <Table play={example} step={stepOf(example)} onend={endExample} />
+      {:else if play && reviewing}
         <Review {play} />
       {:else if play}
         <Table {play} onnew={newGame} onreview={() => (reviewing = true)} />

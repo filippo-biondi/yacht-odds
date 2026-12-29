@@ -80,6 +80,17 @@ fn a_game_is_played_saved_and_picked_up_again() {
 }
 
 #[wasm_bindgen_test]
+fn the_dice_show_the_faces_given() {
+    let one = players(r#"[{"name": "Ann", "bot": null}]"#);
+    let faces = ["6", "2", "6", "3", "1"].map(ts).into();
+    let mut game = WebGame::with_faces(one, faces).expect("a player");
+    game.roll(plain(NONE_HELD)).expect("the first roll");
+    let state = json(&game.state().expect("where the game is").js_value());
+    assert!(state.contains(r#""dice":[6,2,6,3,1]"#), "{state}");
+    game.roll(plain(NONE_HELD)).expect("a roll at random");
+}
+
+#[wasm_bindgen_test]
 fn what_the_rules_refuse_is_an_error() {
     let mut game = WebGame::new(players(r#"[{"name": "Ann", "bot": null}]"#)).expect("a player");
     assert!(game.score(ts(r#""chance""#)).is_err(), "not rolled");

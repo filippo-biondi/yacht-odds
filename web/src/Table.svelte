@@ -3,11 +3,25 @@
   import { BOX_NAMES } from './boxes';
   import Card from './Card.svelte';
   import Dice from './Dice.svelte';
+  import type { Step } from './example';
   import LuckBanner from './LuckBanner.svelte';
   import Scoreboard from './Scoreboard.svelte';
   import type { Play } from './play.svelte';
 
-  let { play, onnew, onreview }: { play: Play; onnew: () => void; onreview: () => void } = $props();
+  /** A game's table, or an example's at a step, which it explains and leads through. */
+  let {
+    play,
+    onnew,
+    onreview,
+    step,
+    onend,
+  }: {
+    play: Play;
+    onnew?: () => void;
+    onreview?: () => void;
+    step?: Step;
+    onend?: () => void;
+  } = $props();
 
   async function score() {
     await play.score();
@@ -41,10 +55,18 @@
 
 <div class="game">
   <div class="scoreboard-area">
-    <Scoreboard {play} />
-    <LuckBanner {play} />
+    {#if step}
+      <div class="panel explanation" role="status">
+        <p>{step.explanation}</p>
+        <p class="task">{step.task}</p>
+      </div>
+    {:else}
+      <Scoreboard {play} />
+      <LuckBanner {play} />
+    {/if}
   </div>
-  <div class="card-area"><Card {play} /></div>
+  <!-- An example uses all its rolls before it fills a box -->
+  <div class="card-area" inert={step && play.rollsLeft > 0}><Card {play} /></div>
   <section class="tray" style="--player: var(--p{play.state.current})">
     {#if play.isOver}
       <p class="headline">
@@ -56,19 +78,23 @@
         <button class="primary" onclick={onnew}>New game</button>
       </div>
     {:else}
-      <p
-        class={{
-          hint: true,
-          good: play.feedback && isBest(play.feedback),
-          bad: play.feedback && !isBest(play.feedback),
-        }}
-      >
-        {hint}
-      </p>
+      {#if !step}
+        <p
+          class={{
+            hint: true,
+            good: play.feedback && isBest(play.feedback),
+            bad: play.feedback && !isBest(play.feedback),
+          }}
+        >
+          {hint}
+        </p>
+      {/if}
       <Dice {play} />
       <div class="actions">
-        {#if scoring}
-          <button class="primary" disabled={!play.canMove} onclick={score}>
+        {#if step && !step.task}
+          <button class="primary" onclick={onend}>Done</button>
+        {:else if scoring}
+          <button class="primary" disabled={step?.buttonWaits || !play.canMove} onclick={score}>
             <span class="label">
               Score {scoring.points}<span class="long">
                 &nbsp;· {BOX_NAMES[scoring.category]}
@@ -78,7 +104,8 @@
         {:else}
           <button
             class="primary"
-            disabled={!play.isPersonsTurn ||
+            disabled={step?.buttonWaits ||
+              !play.isPersonsTurn ||
               play.rollsLeft === 0 ||
               (play.dice !== null && allHeld)}
             onclick={() => play.roll()}
@@ -162,6 +189,23 @@
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
+  }
+  /* With room for four lines and what to do, so that nothing under it moves. In a narrow column
+     beside the card it may take more, from the empty room under it */
+  .explanation {
+    min-height: calc(5.4 * 1.4em + 1.6rem + 3px);
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    font-size: var(--text-normal);
+    line-height: 1.4;
+  }
+  .explanation p {
+    margin: 0;
+  }
+  .task {
+    font-weight: 700;
+    color: var(--gold);
   }
   .good {
     color: var(--good);

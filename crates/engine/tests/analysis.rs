@@ -4,7 +4,7 @@ use engine::odds::Chance;
 use engine::state::State;
 use game::Category::*;
 use game::Face::*;
-use game::{Dice, Face, ScoreCard, TurnState};
+use game::{Decision, Dice, Face, ScoreCard, TurnState};
 use std::collections::BTreeMap;
 
 use crate::VALUES;
@@ -61,6 +61,34 @@ fn three_alike_early_are_held_for_more() {
         Some(&[Four, Four, Four][..])
     );
     assert!(!analysis.should_stop(&rolled(&dice, 2)));
+}
+
+/// The turn the app plays as an example, in `web/src/example.ts`.
+#[test]
+fn the_apps_example_turn_is_perfect_play() {
+    let analysis = Analysis::new(&VALUES, &ScoreCard::default());
+    let first = rolled(&Dice::new([Six, Two, Six, Three, One]), 2);
+    let two_sixes = [true, false, true, false, false];
+    assert_eq!(
+        analysis.best_decision(&first, [false; 5]).decision,
+        Decision::Roll { held: two_sixes }
+    );
+    let second = rolled(&Dice::new([Six, Five, Six, Six, Two]), 1);
+    let three_sixes = [true, false, true, true, false];
+    assert_eq!(
+        analysis.best_decision(&second, two_sixes).decision,
+        Decision::Roll { held: three_sixes }
+    );
+    let last = rolled(&Dice::new([Six, Four, Six, Six, Six]), 0);
+    // The chances of the bonus that it tells, before the turn and at its end
+    let chances = [&TurnState::Start, &last].map(|state| analysis.bonus_chance(state));
+    assert_eq!(chances.map(|chance| (chance * 100.0).round()), [68.0, 91.0]);
+    assert_eq!(
+        analysis.best_decision(&last, three_sixes).decision,
+        Decision::Score {
+            category: Upper(Six)
+        }
+    );
 }
 
 #[test]

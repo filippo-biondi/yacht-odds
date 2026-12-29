@@ -12,6 +12,7 @@ use game::{
     TurnState,
 };
 use serde::Serialize;
+use serde::de::DeserializeOwned;
 use tsify::{Ts, Tsify};
 use wasm_bindgen::prelude::*;
 
@@ -37,13 +38,20 @@ impl WebGame {
     /// A new game of these players, the first to play first.
     #[wasm_bindgen(constructor)]
     pub fn new(players: Vec<Ts<Player>>) -> Result<WebGame, JsError> {
-        let mut each = Vec::new();
-        for player in players {
-            each.push(player.to_rust()?);
-        }
-        let players = each;
         Ok(WebGame {
-            game: Game::new(players, random_face),
+            game: Game::new(from_each(players)?, random_face),
+        })
+    }
+
+    /// A new game whose dice show these faces, one after another, and only then others at random:
+    /// for a turn known beforehand.
+    #[wasm_bindgen(js_name = withFaces)]
+    pub fn with_faces(players: Vec<Ts<Player>>, faces: Vec<Ts<Face>>) -> Result<WebGame, JsError> {
+        let mut faces = from_each(faces)?.into_iter();
+        Ok(WebGame {
+            game: Game::new(from_each(players)?, move || {
+                faces.next().unwrap_or_else(random_face)
+            }),
         })
     }
 
@@ -185,6 +193,17 @@ pub fn roll_luck(
     Ok(analysis
         .roll_luck(&before, hold, &dice.to_rust()?)
         .into_ts()?)
+}
+
+/// Each of some values that came from JavaScript.
+fn from_each<T: Tsify<JsType: Clone> + DeserializeOwned>(
+    values: Vec<Ts<T>>,
+) -> Result<Vec<T>, JsError> {
+    let mut each = Vec::new();
+    for value in values {
+        each.push(value.to_rust()?);
+    }
+    Ok(each)
 }
 
 /// Each of some values, as JavaScript reads them.

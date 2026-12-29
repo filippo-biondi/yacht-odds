@@ -5,7 +5,6 @@
   import Bar from './Bar.svelte';
   import { BOX_NAMES, LOWER, SHORT_NAMES, UPPER } from './boxes';
   import type { BoxOdds, Category, Chance } from './engine';
-  import { settings } from './settings.svelte';
   import type { Play } from './play.svelte';
 
   let { play }: { play: Play } = $props();
@@ -60,7 +59,7 @@
 
   /** A box's odds, on the card being played: but for Chance, which is always sure. */
   function oddsOf(category: Category): BoxOdds | undefined {
-    if (!settings.odds || !live || category === 'chance') return undefined;
+    if (!play.settings.odds || !live || category === 'chance') return undefined;
     return play.odds[category];
   }
 
@@ -74,7 +73,9 @@
   }
 
   /** The odds of the upper bonus, on the card being played, until it's won. */
-  const bonus = $derived(settings.odds && live && totals.upperBonus === 0 ? play.bonusOdds : null);
+  const bonus = $derived(
+    play.settings.odds && live && totals.upperBonus === 0 ? play.bonusOdds : null,
+  );
 
   /** What a player's column says in a box: their score, or the points on offer to them. */
   function pointsOf(place: number, category: Category): number | undefined {

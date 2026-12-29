@@ -2,7 +2,7 @@
 
 import { expect, test } from '@playwright/test';
 import { LOWER_BOXES, UPPER_BOXES } from '../src/rules';
-import { mainButton, rigDice, scoreIn, startGame } from './app';
+import { mainButton, openExample, rigDice, scoreIn, startGame } from './app';
 
 test('the help opens over the game, and closes', async ({ page }) => {
   const help = page.getByRole('region', { name: 'Help' });
@@ -26,6 +26,55 @@ test("the boxes' examples score as in the game", async ({ page }) => {
     await mainButton(page).click();
     await expect(box(name).locator('.score.shown')).toHaveText(String(points));
   }
+});
+
+test('an example turn is played as it says, then gives the game back', async ({ page }) => {
+  const task = page.locator('.task');
+  const button = mainButton(page);
+  const die = (place: number) => page.locator('button.die').nth(place);
+  const sixes = page.getByRole('button', { name: /^Sixes/ });
+  await startGame(page, 1);
+  await rigDice(page, 3);
+  await button.click();
+  await openExample(page);
+
+  await expect(task).toHaveText(/Press Roll/);
+  await button.click();
+  await expect(task).toHaveText(/Tap the two sixes/);
+  await expect(sixes).toContainText('17%');
+
+  // Any die may be held, but it rolls with the two sixes alone
+  await die(0).click();
+  await expect(button).toBeDisabled();
+  await die(2).click();
+  await expect(task).toHaveText(/Roll the other three/);
+  await expect(button).toBeEnabled();
+  await die(1).click();
+  await expect(task).toHaveText(/Tap the two sixes/);
+  await expect(button).toBeDisabled();
+  await die(1).click();
+  await expect(sixes).toContainText('67%');
+  await button.click();
+
+  await expect(button).toBeDisabled();
+  await die(3).click();
+  await button.click();
+
+  // It scores in Sixes alone
+  await page.getByRole('button', { name: /^Four of a kind 28/ }).click();
+  await expect(button).toBeDisabled();
+  await sixes.click();
+  await expect(task).toHaveText(/Press Score/);
+  await button.click();
+  await page.clock.runFor(1000);
+  await expect(sixes).toHaveClass(/scored/);
+  await expect(sixes).toContainText('24');
+
+  await page.getByRole('button', { name: 'Done' }).click();
+  await expect(task).toHaveCount(0);
+  // The five threes on the table before it
+  const yacht = page.locator('.cell').filter({ hasText: 'Yacht' });
+  await expect(yacht.locator('.score.shown')).toHaveText('50');
 });
 
 for (const [screen, viewport] of Object.entries({
