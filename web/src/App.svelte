@@ -1,8 +1,10 @@
 <script lang="ts">
+  import ArrowLeft from '@lucide/svelte/icons/arrow-left';
   import Percent from '@lucide/svelte/icons/percent';
   import { load, newPlayer, type Bot } from './engine';
   import HintsMenu from './HintsMenu.svelte';
   import { Play } from './play.svelte';
+  import Review from './Review.svelte';
   import { settings } from './settings.svelte';
   import Setup from './Setup.svelte';
   import Table from './Table.svelte';
@@ -10,6 +12,8 @@
   const values = load();
 
   let play: Play | undefined = $state();
+  /** Whether the game, once over, is being gone over. */
+  let reviewing = $state(false);
 
   function newGame() {
     play?.free();
@@ -26,8 +30,15 @@
 
 <div class="app">
   <header>
-    <h1>Yacht <span>Odds</span></h1>
-    {#if play}
+    {#if reviewing}
+      <button class="icon on" aria-label="Back to the game" onclick={() => (reviewing = false)}>
+        <ArrowLeft size="1.4rem" />
+      </button>
+      <h1>Review</h1>
+    {:else}
+      <h1>Yacht <span>Odds</span></h1>
+    {/if}
+    {#if play && !reviewing}
       {#if play.advice}
         <span class="expected numbers">Expect {play.advice.best.expected.toFixed(1)}</span>
       {/if}
@@ -47,8 +58,10 @@
     {#await values}
       <p class="loading">Loading perfect play…</p>
     {:then}
-      {#if play}
-        <Table {play} onnew={newGame} />
+      {#if play && reviewing}
+        <Review {play} />
+      {:else if play}
+        <Table {play} onnew={newGame} onreview={() => (reviewing = true)} />
       {:else}
         <Setup onstart={start} />
       {/if}

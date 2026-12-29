@@ -1,6 +1,6 @@
 use engine::analysis::Analysis;
 use engine::review::{TurnReview, review};
-use game::Category::Chance;
+use game::Category::{Chance, Upper};
 use game::Face::{self, *};
 use game::{Decision, Dice, Game, Player, TurnState};
 
@@ -38,28 +38,28 @@ fn reviewed(seed: u64, hasty: bool) -> (Vec<TurnReview>, u16) {
         };
         played.expect("a decision the rules take");
     }
-    (review(&game, &VALUES), game.players()[0].card.total())
+    (review(&game, 0, &VALUES), game.players()[0].card.total())
 }
 
 #[test]
 fn perfect_play_gives_nothing_away() {
-    let (turns, _) = reviewed(1, false);
-    assert_eq!(turns.len(), 13);
-    for turn in &turns {
-        for roll in &turn.rolls {
-            assert_eq!(roll.made, roll.best);
-        }
+    let (rounds, _) = reviewed(1, false);
+    assert_eq!(rounds.len(), 13);
+    for roll in rounds.iter().flat_map(|turn| &turn.rolls) {
+        assert_eq!(roll.made, roll.best);
     }
 }
 
 #[test]
 fn the_final_score_is_perfect_plays_plus_luck_less_what_was_given_away() {
-    let (turns, total) = reviewed(2, true);
-    let luck: f64 = turns.iter().map(|turn| turn.luck.points).sum();
-    let rolls = turns.iter().flat_map(|turn| &turn.rolls);
-    let given_away: f64 = rolls
-        .map(|roll| roll.best.expected - roll.made.expected)
-        .sum();
+    let (rounds, total) = reviewed(2, true);
+    let (mut luck, mut given_away) = (0.0, 0.0);
+    for turn in &rounds {
+        luck += turn.luck.points;
+        for roll in &turn.rolls {
+            given_away += roll.best.expected - roll.made.expected;
+        }
+    }
     assert!(given_away > 1.0, "{given_away}");
     // Within the rounding of the values the table keeps
     let made = 254.5877 + luck - given_away;
@@ -72,14 +72,14 @@ fn the_turn_in_play_is_gone_over_as_far_as_its_last_decision() {
     let faces = move || chosen.next().unwrap_or(Six);
     let mut game = Game::new(vec![Player::new("Ann", None)], faces);
     game.roll([false; 5]).expect("the first roll");
-    assert!(review(&game, &VALUES).is_empty(), "nothing decided yet");
+    assert!(review(&game, 0, &VALUES).is_empty(), "nothing decided yet");
     // Rerolling the three sixes, holding the 2
     let two = [false, false, true, false, false];
     game.roll(two).expect("the second roll");
-    let turns = review(&game, &VALUES);
-    assert_eq!(turns.len(), 1);
-    assert_eq!(turns[0].rolls.len(), 1);
-    let first = turns[0].rolls[0];
+    let rounds = review(&game, 0, &VALUES);
+    assert_eq!(rounds.len(), 1);
+    assert_eq!(rounds[0].rolls.len(), 1);
+    let first = rounds[0].rolls[0];
     assert_eq!(first.dice, Dice::new([Six, Six, Two, Six, One]));
     assert_eq!(first.made.decision, Decision::Roll { held: two });
     let three_sixes = [true, true, false, true, false];
@@ -94,10 +94,29 @@ fn stopping_too_early_shows_the_roll_that_was_best() {
     let mut game = Game::new(vec![Player::new("Ann", None)], faces);
     game.roll([false; 5]).expect("the first roll");
     game.score(Chance).expect("an open box");
-    let turns = review(&game, &VALUES);
-    let first = turns[0].rolls[0];
+    let rounds = review(&game, 0, &VALUES);
+    let first = rounds[0].rolls[0];
     assert_eq!(first.made.decision, Decision::Score { category: Chance });
     let three_sixes = [true, true, false, true, false];
     assert_eq!(first.best.decision, Decision::Roll { held: three_sixes });
     assert!(first.best.expected > first.made.expected + 1.0, "{first:?}");
+}
+
+#[test]
+fn each_player_has_a_review_of_their_own() {
+    let mut chosen = [[One; 5], [Two; 5], [Three; 5], [Four; 5]]
+        .into_iter()
+        .flatten();
+    let faces = move || chosen.next().expect("a face chosen");
+    let players = vec![Player::new("Ann", None), Player::new("Bob", None)];
+    let mut game = Game::new(players, faces);
+    for face in [One, Two, Three, Four] {
+        game.roll([false; 5]).expect("the first roll");
+        game.score(Upper(face)).expect("an open box");
+    }
+    for (player, faces) in [(0, [One, Three]), (1, [Two, Four])] {
+        let rounds = review(&game, player, &VALUES);
+        let dice: Vec<Dice> = rounds.iter().map(|turn| turn.rolls[0].dice).collect();
+        assert_eq!(dice, faces.map(|face| Dice::new([face; 5])));
+    }
 }

@@ -1,5 +1,6 @@
 // The banner of a lucky or unlucky roll, in words.
 
+import { luckInWords } from './advice';
 import type { Luck } from './engine';
 
 // A roll has a banner when it both matters and is rare: about once a game when lucky, and every other
@@ -20,17 +21,10 @@ export interface Banner {
 }
 
 /** The banner of a roll by its luck: none for most. */
-export function bannerFor({ points, chance }: Luck): Banner | null {
-  if (chance > RARE) return null;
-  // Two digits, however rare: 17%, 3.1%, or 0.077% for a Yacht on the first roll
-  const percent = `${(chance * 100).toPrecision(2)}%`;
-  if (points >= LUCKY) {
-    const detail = `+${points.toFixed(1)} points · ${percent} chance`;
-    return { lucky: true, title: 'Lucky roll!', detail };
-  }
-  if (points <= -UNLUCKY) {
-    const detail = `−${(-points).toFixed(1)} points · ${percent} chance`;
-    return { lucky: false, title: 'Unlucky roll', detail };
-  }
+export function bannerFor(luck: Luck): Banner | null {
+  if (luck.chance > RARE) return null;
+  const detail = luckInWords(luck);
+  if (luck.points >= LUCKY) return { lucky: true, title: 'Lucky roll!', detail };
+  if (luck.points <= -UNLUCKY) return { lucky: false, title: 'Unlucky roll', detail };
   return null;
 }

@@ -15,6 +15,7 @@ import {
   type Held,
   type Player,
   type Totals,
+  type TurnReview,
   type Values,
 } from './engine';
 import type { Choice } from './advice';
@@ -207,6 +208,16 @@ export class Play {
         await this.#score(next.score.category);
       }
     }
+  }
+
+  /** The final score of perfect play, on average. */
+  get perfectAverage(): number {
+    return this.#values.expectedGame();
+  }
+
+  /** A player's turns so far gone over. */
+  review(player: number): TurnReview[] {
+    return this.#game.review(player, this.#values);
   }
 
   /** Frees the engine's game, which JavaScript's garbage collector can't: once it's done with. */

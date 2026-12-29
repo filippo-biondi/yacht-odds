@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
-use crate::{Category, Dice, Face, GameLog, Held, ScoreCard, TurnState};
+use crate::{Category, Dice, Face, GameLog, Held, ScoreCard, TurnLog, TurnState};
 
 /// A bot, by how well it plays.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -155,6 +155,13 @@ impl<'a> Game<'a> {
     /// What has happened so far.
     pub fn log(&self) -> &GameLog {
         &self.log
+    }
+
+    /// The turns a player has taken so far, by their place at the table, the first first.
+    pub fn turns_of(&self, player: usize) -> impl Iterator<Item = &TurnLog> {
+        let turns = self.log.turns.iter();
+        // Everyone takes one in turn, in their order at the table
+        turns.skip(player).step_by(self.state.players.len())
     }
 
     pub fn players(&self) -> &[Player] {

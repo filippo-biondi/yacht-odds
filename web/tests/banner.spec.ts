@@ -1,6 +1,7 @@
 // Which rolls have a banner, from their luck alone.
 
 import { expect, test } from '@playwright/test';
+import { luckInWords } from '../src/advice';
 import { bannerFor } from '../src/banner';
 
 test('a roll that matters and is rare has a banner', () => {
@@ -11,10 +12,11 @@ test('a roll that matters and is rare has a banner', () => {
   expect(bannerFor({ points: -7.2, chance: 1 / 6 })).toEqual(unlucky);
 });
 
-test('a banner says how rare the roll was, however rare', () => {
+test('luck in words says how rare it was, however rare', () => {
   // Five alike on the first roll
-  const { detail } = bannerFor({ points: 66.2, chance: 6 / 7776 })!;
-  expect(detail).toBe('+66.2 points · 0.077% chance');
+  expect(luckInWords({ points: 66.2, chance: 6 / 7776 })).toBe('+66.2 points · 0.077% chance');
+  expect(luckInWords({ points: -0.4, chance: 0.997 })).toBe('−0.4 points · 100% chance');
+  expect(luckInWords({ points: -30, chance: 0 })).toBe('−30.0 points');
 });
 
 test('a likely roll has none, however much it matters', () => {

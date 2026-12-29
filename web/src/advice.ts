@@ -1,7 +1,7 @@
 // Perfect play's advice in words.
 
 import { SHORT_NAMES } from './boxes';
-import type { Advice, Category, Decision, Dice, RollReview, ValuedDecision } from './engine';
+import type { Advice, Category, Decision, Dice, Luck, RollReview, ValuedDecision } from './engine';
 
 /** A decision made with some dice, or about to be, and the best one with them: as the review has for
  * each roll. */
@@ -45,6 +45,22 @@ export function feedbackOn(choice: Choice): string {
     return `Better: ${nameDecision(best.decision, dice)} · −${givenAway(choice).toFixed(1)}`;
   }
   return 'score' in made.decision ? 'That was the best box' : 'That was the best hold';
+}
+
+/** Points gained or lost, as "+3.2" or "−0.5". */
+export function signed(points: number): string {
+  const size = Math.abs(points).toFixed(1);
+  if (size === '0.0') return size;
+  return points < 0 ? `−${size}` : `+${size}`;
+}
+
+/** Luck in words, as "+36.5 points · 17% chance": its chance with two digits, however rare, as 0.077%
+ * for a Yacht on the first roll. A turn away from perfect play may have luck no perfect turn has, so
+ * no chance to tell. */
+export function luckInWords({ points, chance }: Luck): string {
+  if (chance === 0) return `${signed(points)} points`;
+  const percent = chance.toLocaleString('en', { style: 'percent', maximumSignificantDigits: 2 });
+  return `${signed(points)} points · ${percent} chance`;
 }
 
 /** The least chance, in percent, of ending the turn in a box that makes it one to aim for. */

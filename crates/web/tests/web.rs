@@ -191,7 +191,7 @@ fn the_review_goes_over_each_decision() {
     game.roll(plain("[true, false, false, false, false]"))
         .expect("the second roll");
     game.score(ts(r#""chance""#)).expect("an open box");
-    let turns = game.review(&values).expect("a review");
+    let turns = game.review(0, &values).expect("a review");
     assert_eq!(turns.len(), 1);
     let rolls = Array::from(&field(&turns[0].js_value(), "rolls"));
     assert_eq!(rolls.length(), 2);

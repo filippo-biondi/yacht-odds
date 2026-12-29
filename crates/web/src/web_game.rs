@@ -152,10 +152,9 @@ impl WebGame {
         Ok(odds.into_ts()?)
     }
 
-    /// Each turn so far gone over, in order, the one in play last as far as it went, by perfect
-    /// play's values.
-    pub fn review(&self, values: &Values) -> Result<Vec<Ts<TurnReview>>, JsError> {
-        each(&review(&self.game, values))
+    /// A player's turns so far gone over, by perfect play's values.
+    pub fn review(&self, player: usize, values: &Values) -> Result<Vec<Ts<TurnReview>>, JsError> {
+        each(&review(&self.game, player, values))
     }
 }
 

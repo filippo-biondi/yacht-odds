@@ -5,8 +5,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::{Decision, Dice};
 
-/// The turns so far, the first first. Players take them in their order at the table, so the first
-/// player's come one in every so many players.
+/// The turns so far, the first first, whoever took them: `Game::turns_of` has a player's.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(

@@ -1,0 +1,197 @@
+<script lang="ts">
+  import { feedbackOn, isBest, luckInWords, signed } from './advice';
+  import { BOX_NAMES } from './boxes';
+  import Die from './Die.svelte';
+  import type { Luck } from './engine';
+  import type { Play } from './play.svelte';
+  import { splitScore } from './review';
+  import Scoreboard from './Scoreboard.svelte';
+
+  let { play }: { play: Play } = $props();
+
+  /** The points of luck that make a roll or a turn stand out. */
+  const NOTABLE = 5;
+
+  const { scores } = $derived(play.state.players[play.shown].card);
+  const total = $derived(play.totals[play.shown].total);
+  const rounds = $derived(play.review(play.shown));
+  const split = $derived(splitScore(total, play.perfectAverage, rounds));
+
+  /** The color of some luck, when it stands out. */
+  function toneOf({ points }: Luck): 'good' | 'bad' | undefined {
+    if (points >= NOTABLE) return 'good';
+    if (points <= -NOTABLE) return 'bad';
+  }
+</script>
+
+{#snippet part(name: string, points: string)}
+  <div>
+    <dt>{name}</dt>
+    <dd class="numbers">{points}</dd>
+  </div>
+{/snippet}
+
+<div class="review" style="--player: var(--p{play.shown})">
+  <Scoreboard {play} />
+  <!-- Anew for each player, so from the top -->
+  {#key play.shown}
+    <div class="scroll">
+      <section class="panel split">
+        <dl>
+          {@render part('Perfect average', split.average.toFixed(1))}
+          {@render part('Luck', signed(split.luck))}
+          {@render part('Given away', signed(-split.givenAway))}
+          {@render part('Score', String(total))}
+        </dl>
+      </section>
+      <ol>
+        {#each rounds as { rolls, luck }, round (round)}
+          {const last = $derived(rolls[rolls.length - 1].made.decision)}
+          <li class="panel">
+            <h2>
+              Round {round + 1}
+              {#if 'score' in last}
+                <span class="numbers">
+                  {BOX_NAMES[last.score.category]} · {scores[last.score.category]}
+                </span>
+              {/if}
+            </h2>
+            <p class={['luck', 'numbers', toneOf(luck)]}>Luck {luckInWords(luck)}</p>
+            {#each rolls as roll, place (place)}
+              {const { decision } = $derived(roll.made)}
+              <div class="roll">
+                {#each roll.dice as face, die (die)}
+                  <Die {face} held={'roll' in decision && decision.roll.held[die]} />
+                {/each}
+                <span class={['luck', 'numbers', toneOf(roll.luck)]}>
+                  {signed(roll.luck.points)}
+                </span>
+              </div>
+              {#if !isBest(roll)}
+                <p class="bad">{feedbackOn(roll)}</p>
+              {/if}
+            {/each}
+          </li>
+        {/each}
+      </ol>
+    </div>
+  {/key}
+</div>
+
+<style>
+  .review {
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr);
+    gap: var(--gap-small);
+    min-height: 0;
+  }
+  .scroll {
+    overflow-y: auto;
+  }
+  .panel {
+    padding: 0.8rem 1rem;
+    border-radius: var(--radius);
+    border: 1.5px solid var(--line);
+    background: var(--raised);
+  }
+  .panel p {
+    margin: 0.5rem 0 0;
+    font-size: var(--text-small);
+  }
+
+  dl {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 0.4rem 1rem;
+    margin: 0;
+  }
+  dt {
+    font-size: var(--text-tiny);
+    color: var(--muted);
+  }
+  dd {
+    margin: 0;
+    font-size: var(--text-large);
+    font-weight: 700;
+  }
+  ol {
+    display: grid;
+    gap: var(--gap-small);
+    margin: var(--gap-small) 0 0;
+    padding: 0;
+    list-style: none;
+  }
+  h2 {
+    display: flex;
+    justify-content: space-between;
+    gap: 1rem;
+    margin: 0;
+    font-size: var(--text-small);
+    white-space: nowrap;
+    color: var(--player);
+  }
+  h2 span {
+    color: var(--text);
+  }
+  .roll {
+    display: grid;
+    grid-template-columns: repeat(5, clamp(2rem, 5vmin, 3rem)) 1fr;
+    align-items: center;
+    gap: 0.4rem;
+    margin-top: 0.8rem;
+  }
+  .luck {
+    color: var(--muted);
+  }
+  .roll .luck {
+    text-align: right;
+    font-weight: 600;
+  }
+  .good {
+    color: var(--good);
+  }
+  .bad {
+    color: var(--error);
+  }
+
+  /* Given more than one column's width, as the game: the players and the split beside the rounds,
+     each scrolling by itself */
+  @container frame (min-width: 32.5rem) {
+    .review {
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
+      grid-template-areas: 'scoreboard rounds' 'split rounds';
+      column-gap: var(--gap);
+    }
+    .scroll {
+      display: contents;
+    }
+    .split {
+      grid-area: split;
+      align-self: start;
+      max-height: 100%;
+      overflow-y: auto;
+    }
+    ol {
+      grid-area: rounds;
+      margin: 0;
+      overflow-y: auto;
+    }
+    /* The split as a sum, a part on each line */
+    dl {
+      flex-direction: column;
+    }
+    dl div {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+    }
+    dl div:last-child {
+      padding-top: 0.4rem;
+      border-top: 1.5px solid var(--line);
+    }
+    dt {
+      font-size: var(--text-normal);
+    }
+  }
+</style>

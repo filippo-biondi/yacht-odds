@@ -104,18 +104,16 @@ fn the_log_gives_the_cards_of_the_state() {
         let (&category, _) = game.choices().first_key_value().expect("an open box");
         game.score(category).expect("an open box");
     }
-    let mut cards = [ScoreCard::default(), ScoreCard::default()];
-    for (number, turn) in game.log().turns.iter().enumerate() {
-        let last = turn.rolls.last().expect("a roll");
-        let Decision::Score { category } = last.decision else {
-            panic!("a turn not scored")
-        };
-        cards[number % 2]
-            .score(category, &last.dice)
-            .expect("an open box");
-    }
-    for (card, player) in cards.iter().zip(game.players()) {
-        assert_eq!(*card, player.card);
+    for (place, player) in game.players().iter().enumerate() {
+        let mut card = ScoreCard::default();
+        for turn in game.turns_of(place) {
+            let last = turn.rolls.last().expect("a roll");
+            let Decision::Score { category } = last.decision else {
+                panic!("a turn not scored")
+            };
+            card.score(category, &last.dice).expect("an open box");
+        }
+        assert_eq!(card, player.card);
     }
 }
 

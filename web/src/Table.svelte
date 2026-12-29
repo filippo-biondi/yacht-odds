@@ -7,7 +7,7 @@
   import Scoreboard from './Scoreboard.svelte';
   import type { Play } from './play.svelte';
 
-  let { play, onnew }: { play: Play; onnew: () => void } = $props();
+  let { play, onnew, onreview }: { play: Play; onnew: () => void; onreview: () => void } = $props();
 
   async function score() {
     await play.score();
@@ -52,6 +52,7 @@
         {winners.length > 1 ? 'tie' : 'wins'}!
       </p>
       <div class="actions">
+        <button class="ghost" onclick={onreview}>Review</button>
         <button class="primary" onclick={onnew}>New game</button>
       </div>
     {:else}
@@ -181,7 +182,7 @@
     display: flex;
     gap: 0.6rem;
   }
-  .actions .primary {
+  .actions button {
     flex: 1;
     display: flex;
     align-items: center;
@@ -190,9 +191,15 @@
     min-height: clamp(3.2rem, 6vmin, 4rem);
     font-size: var(--text-large);
     border-radius: var(--radius);
+    box-shadow: var(--shadow);
+  }
+  .actions .primary {
     background: var(--player);
     color: var(--felt-dark);
-    box-shadow: var(--shadow);
+  }
+  .actions .ghost {
+    border: 1.5px solid var(--player);
+    color: var(--player);
   }
   /* One line whatever the width: the long words go when the button is narrow */
   .label {
