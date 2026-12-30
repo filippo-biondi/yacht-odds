@@ -25,7 +25,7 @@
   }
 </script>
 
-<section class="setup">
+<section class="panel">
   <h2>New game</h2>
   <ol>
     {#each players as player, place (place)}
@@ -54,17 +54,9 @@
 </section>
 
 <style>
-  /* A panel on the felt */
-  .setup {
-    align-self: start;
-    width: 100%;
-    max-width: 30rem;
+  section {
     padding: var(--gap);
-    background: var(--raised);
-    border: 1px solid var(--line);
-    border-radius: var(--radius);
     box-shadow: var(--shadow);
-    margin: 0 auto;
     display: grid;
     gap: 0.6rem;
   }

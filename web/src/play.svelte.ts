@@ -20,6 +20,7 @@ import {
 } from './engine';
 import type { Choice } from './advice';
 import { bannerFor, type Banner } from './banner';
+import { saveGame } from './saved';
 import { settings, type Settings } from './settings.svelte';
 
 /** How long a bot pauses before each move, and between holding dice and rolling, so its turn can
@@ -231,6 +232,11 @@ export class Play {
   /** A player's turns so far gone over. */
   review(player: number): TurnReview[] {
     return this.#game.review(player, this.#values);
+  }
+
+  /** Saves the game in the browser, as it is after the last move that shows. */
+  save() {
+    saveGame(this.#shown.game);
   }
 
   /** Rolls the dice not held, and shows the game once they land. */

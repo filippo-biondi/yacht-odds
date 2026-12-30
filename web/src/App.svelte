@@ -5,6 +5,7 @@
   import { newExample, stepOf } from './example';
   import Help from './Help.svelte';
   import HintsMenu from './HintsMenu.svelte';
+  import LastGame from './LastGame.svelte';
   import { Play } from './play.svelte';
   import Review from './Review.svelte';
   import { settings } from './settings.svelte';
@@ -32,12 +33,20 @@
     play = undefined;
   }
 
-  async function start(entries: { name: string; bot: Bot | null }[]) {
+  function start(entries: { name: string; bot: Bot | null }[]) {
     const players = entries.map((entry) => newPlayer(entry.name, entry.bot));
-    play = new Play(new Game(players), await values);
-    // A bot may play first
+    open(new Game(players));
+  }
+
+  /** Puts a game on the table, new or saved. */
+  async function open(game: Game) {
+    play = new Play(game, await values);
+    // It may be a bot's turn
     play.playBots();
   }
+
+  // Saves the game after each move: Svelte runs this again when the game that shows changes
+  $effect(() => play?.save());
 </script>
 
 <div class="app">
@@ -83,7 +92,10 @@
       {:else if play}
         <Table {play} onnew={newGame} onreview={() => (reviewing = true)} />
       {:else}
-        <Setup onstart={start} />
+        <div class="start">
+          <LastGame oncontinue={open} />
+          <Setup onstart={start} />
+        </div>
       {/if}
     {:catch failure}
       <p role="alert">The engine didn't load: {failure.message}</p>
@@ -140,6 +152,14 @@
     display: grid;
     grid-template-rows: minmax(0, 1fr);
     padding: 0.7rem var(--gap) max(var(--gap), env(safe-area-inset-bottom));
+  }
+  .start {
+    align-self: start;
+    width: 100%;
+    max-width: 30rem;
+    margin: 0 auto;
+    display: grid;
+    gap: var(--gap);
   }
   .loading {
     color: var(--muted);
