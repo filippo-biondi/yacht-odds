@@ -99,6 +99,16 @@ Each push to `main` on GitHub publishes it at
 <https://filippo-biondi.github.io/yacht-odds/>. For that, the repository's Pages
 settings need "GitHub Actions" as their source.
 
+The browser's menu installs it, on a phone or a computer. A service worker,
+`public/service-worker.js`, keeps its files on the device, so it opens at once and
+without a connection. A newer version is fetched while the one kept is open, and shows
+the next time, or by itself on the start screen. This is only for the app as built, not
+for `npm run dev`. Its icon is `public/icon.svg`, which makes `icon.png`:
+
+```bash
+resvg public/icon.svg public/icon.png
+```
+
 `npm test` builds the app and plays it in Chromium: moves show what they should, and
 the game fits screens from a small phone to a big desktop with nothing cut or moving.
 The tests are in `web/tests`, and `nix flake check` runs them too. Without Nix,

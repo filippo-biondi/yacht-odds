@@ -7,6 +7,10 @@ import { expect, type Locator, type Page } from '@playwright/test';
  * the bonus, 2 bytes each. */
 const STATES = 2 ** 20;
 
+/** Values to play by without solving them: no points, so the bots play badly, but by the rules, and
+ * the same chance of the bonus from every state, a quarter, as bytes of 0x40, which "@" is. */
+export const VALUES = '\0'.repeat(STATES * 4) + '@'.repeat(STATES * 2);
+
 /** As long as a box scored shows before the next turn. */
 const SCORED_PAUSE_MS = 1000;
 
@@ -15,10 +19,7 @@ const ROUND_MS = 120_000;
 
 /** Opens the app and starts a game: the first player a person, the others bots of a kind. */
 export async function startGame(page: Page, players: number, bot = 'Medium bot') {
-  // No points, rather than solving them: the bots play by them, badly, but by the rules. And the
-  // same chance of the bonus from every state, a quarter: bytes of 0x40, as "@" is
-  const values = '\0'.repeat(STATES * 4) + '@'.repeat(STATES * 2);
-  await page.route('**/values.bin', (route) => route.fulfill({ body: values }));
+  await page.route('**/values.bin', (route) => route.fulfill({ body: VALUES }));
   await page.clock.install({ time: 0 });
   await page.goto('/');
 

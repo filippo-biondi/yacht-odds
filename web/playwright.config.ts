@@ -10,6 +10,8 @@ export default defineConfig({
     baseURL: `http://localhost:${PORT}`,
     // Moves show their results at once, but in the tests of the motion itself
     contextOptions: { reducedMotion: 'reduce' },
+    // The app from the server, and the values from the tests, but in the tests of the app offline
+    serviceWorkers: 'block',
   },
   // The app as it ships, built anew
   webServer: {

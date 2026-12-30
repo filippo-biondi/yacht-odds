@@ -1,0 +1,13 @@
+{
+  "name": "Yacht Odds",
+  "short_name": "Yacht Odds",
+  "description": "The dice game Yacht, with the odds of every box and the best move",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#0c3b2d",
+  "theme_color": "#155a44",
+  "icons": [
+    { "src": "icon.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icon.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
