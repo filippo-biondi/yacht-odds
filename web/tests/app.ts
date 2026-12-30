@@ -36,7 +36,11 @@ export async function startGame(page: Page, players: number, bot = 'Medium bot')
     if (place > 1) {
       await page.getByRole('button', { name: '+ Add a player' }).click();
     }
-    await page.getByLabel('Plays as').nth(place).selectOption(bot);
+    await page.getByRole('button', { name: 'Bot', exact: true }).nth(place).click();
+    await page
+      .getByLabel('Level')
+      .nth(place - 1)
+      .selectOption(bot);
   }
   await start.click();
 }

@@ -4,16 +4,26 @@ import { expect, test } from '@playwright/test';
 import { startGame } from './app';
 
 test('a game starts with any names, or none', async ({ page }) => {
+  const name = page.getByLabel('Name', { exact: true });
+  const add = page.getByRole('button', { name: '+ Add a player' });
+  const bot = page.getByRole('button', { name: 'Bot', exact: true });
   await startGame(page, 1);
   await expect(page.locator('.plaque .name')).toHaveText('Player 1');
 
   await page.goBack();
-  const name = page.getByLabel('Name', { exact: true });
   await name.first().fill('Ann');
-  await page.getByRole('button', { name: '+ Add a player' }).click();
-  await page.getByLabel('Plays as').last().selectOption('Medium bot');
+  await add.click();
+  await bot.last().click();
+  await add.click();
+  await bot.last().click();
+  await name.last().fill('Hal');
+  await page.getByLabel('Level').last().selectOption('Optimal bot');
+  await add.click();
   await page.getByRole('button', { name: 'Start' }).click();
-  await expect(page.locator('.plaque .name')).toHaveText(['Ann', 'Medium bot', 'Medium bot 2']);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const names = ['Ann', 'Medium bot', 'Medium bot 2', 'Hal', 'Player 5'];
+  await expect(page.locator('.plaque .name')).toHaveText(names);
+  await expect(page.locator('.plaque .note').nth(3)).toHaveText('optimal bot');
 
   // Without a profile, Ann isn't remembered
   await page.goBack();
