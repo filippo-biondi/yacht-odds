@@ -11,15 +11,14 @@ export function saveGame(game: Game) {
   localStorage.setItem('game', JSON.stringify({ state, log }));
 }
 
-/** The game to go on with: none before the first one, once it's over, or if a version of the app
- * that kept games in another way saved it. */
+/** The last game, over or not: none before the first one, or if a version of the app that kept games
+ * in another way saved it. */
 export function savedGame(): Game | null {
   const saved = localStorage.getItem('game');
   if (saved === null) return null;
   try {
     const { state, log } = JSON.parse(saved);
-    const game = Game.resume(state, log);
-    return game.isOver() ? null : game;
+    return Game.resume(state, log);
   } catch {
     return null;
   }

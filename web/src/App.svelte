@@ -1,70 +1,81 @@
 <script lang="ts">
   import ArrowLeft from '@lucide/svelte/icons/arrow-left';
+  import CircleQuestionMark from '@lucide/svelte/icons/circle-question-mark';
   import Percent from '@lucide/svelte/icons/percent';
   import { Game, load, newPlayer, type Bot } from './engine';
   import { newExample, stepOf } from './example';
   import Help from './Help.svelte';
   import HintsMenu from './HintsMenu.svelte';
   import LastGame from './LastGame.svelte';
+  import { navigation, type Screen } from './navigation.svelte';
   import { Play } from './play.svelte';
   import Review from './Review.svelte';
+  import { savedGame } from './saved';
   import { settings } from './settings.svelte';
   import Setup from './Setup.svelte';
   import Table from './Table.svelte';
 
   const values = load();
 
+  /** The titles of the screens opened over the start and the table. */
+  const TITLES: Partial<Record<Screen, string>> = {
+    review: 'Review',
+    example: 'Example turn',
+    help: 'How to play',
+  };
+
+  /** The game on the table: none at the start. */
   let play: Play | undefined = $state();
-  /** Whether the game, once over, is being gone over. */
-  let reviewing = $state(false);
 
-  /** The example being played, over whatever was shown: none for most. */
-  let example: Play | undefined = $state();
-
-  async function startExample() {
-    example = newExample(await values);
-  }
-
-  function endExample() {
-    example = undefined;
-  }
-
-  function newGame() {
-    play = undefined;
-  }
-
-  function start(entries: { name: string; bot: Bot | null }[]) {
+  async function start(entries: { name: string; bot: Bot | null }[]) {
     const players = entries.map((entry) => newPlayer(entry.name, entry.bot));
-    open(new Game(players));
+    await put(new Game(players));
+    navigation.open('game');
+  }
+
+  /** Puts the last game back on the table. */
+  async function resume() {
+    await values;
+    // Left while the values loaded
+    if (navigation.shown === 'start') return;
+    const game = savedGame();
+    if (game) {
+      put(game);
+    } else {
+      navigation.toStart();
+    }
   }
 
   /** Puts a game on the table, new or saved. */
-  async function open(game: Game) {
+  async function put(game: Game) {
     play = new Play(game, await values);
     // It may be a bot's turn
     play.playBots();
   }
 
+  // Readies the game for the screen shown, however it was reached: opened in the app, by the
+  // browser's Back or Forward, or by a reload
+  $effect(() => {
+    if (navigation.shown === 'start') play = undefined;
+    if ((navigation.shown === 'game' || navigation.shown === 'review') && !play) resume();
+  });
+
   // Saves the game after each move: Svelte runs this again when the game that shows changes
   $effect(() => play?.save());
 </script>
 
-<div class="app">
+<div class={{ app: true, help: navigation.shown === 'help' }}>
+  {const title = $derived(TITLES[navigation.shown])}
   <header>
-    {#if example}
-      <button class="icon on" aria-label="Leave the example" onclick={endExample}>
+    {#if title}
+      <button class="icon on" aria-label="Back" onclick={() => navigation.back()}>
         <ArrowLeft size="1.4rem" />
       </button>
-      <h1>Example turn</h1>
-    {:else if reviewing}
-      <button class="icon on" aria-label="Back to the game" onclick={() => (reviewing = false)}>
-        <ArrowLeft size="1.4rem" />
-      </button>
-      <h1>Review</h1>
+      <h1>{title}</h1>
     {:else}
       <h1>Yacht <span>Odds</span></h1>
     {/if}
-    {#if play && !reviewing && !example}
+    {#if navigation.shown === 'game' && play}
       {#if play.advice}
         <span class="expected numbers">Expect {play.advice.best.expected.toFixed(1)}</span>
       {/if}
@@ -78,22 +89,29 @@
       </button>
       <HintsMenu />
     {/if}
-    <Help onexample={startExample} />
+    {#if navigation.shown !== 'help' && navigation.shown !== 'example'}
+      <button class="icon on" aria-label="Help" onclick={() => navigation.open('help')}>
+        <CircleQuestionMark size="1.4rem" />
+      </button>
+    {/if}
   </header>
 
   <main>
     {#await values}
       <p class="loading">Loading perfect play…</p>
-    {:then}
-      {#if example}
-        <Table play={example} step={stepOf(example)} onend={endExample} />
-      {:else if play && reviewing}
+    {:then values}
+      {#if navigation.shown === 'help'}
+        <Help onexample={() => navigation.open('example')} />
+      {:else if navigation.shown === 'example'}
+        {const example = $derived(newExample(values))}
+        <Table play={example} step={stepOf(example)} onend={() => navigation.back()} />
+      {:else if navigation.shown === 'review' && play}
         <Review {play} />
-      {:else if play}
-        <Table {play} onnew={newGame} onreview={() => (reviewing = true)} />
-      {:else}
+      {:else if navigation.shown === 'game' && play}
+        <Table {play} onnew={() => navigation.back()} onreview={() => navigation.open('review')} />
+      {:else if navigation.shown === 'start'}
         <div class="start">
-          <LastGame oncontinue={open} />
+          <LastGame oncontinue={() => navigation.open('game')} />
           <Setup onstart={start} />
         </div>
       {/if}
@@ -119,6 +137,10 @@
     .app {
       max-width: 96rem;
     }
+  }
+  /* A width that reads well */
+  .help {
+    max-width: 60rem;
   }
   /* On one line, closer together on a narrow phone */
   header {

@@ -110,10 +110,8 @@ npx playwright install chromium
 
 ## Plans
 
-- **Navigation in the app.** The screens are only variables in `App.svelte`, so the
-  browser's Back button leaves the site, even from a game's review. The screen should
-  be in the address, as `#review`: after a `#`, since GitHub Pages serves only real
-  files. To do before the app gets many more screens.
+- **History of games.** The browser keeps only the last game. Those before it should be
+  kept too, to go over them again later.
 
 ## License
 

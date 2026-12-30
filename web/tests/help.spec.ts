@@ -4,16 +4,6 @@ import { expect, test } from '@playwright/test';
 import { LOWER_BOXES, UPPER_BOXES } from '../src/rules';
 import { mainButton, openExample, rigDice, scoreIn, startGame } from './app';
 
-test('the help opens over the game, and closes', async ({ page }) => {
-  const help = page.getByRole('region', { name: 'Help' });
-  await startGame(page, 1);
-  await expect(help).toBeHidden();
-  await page.getByRole('button', { name: 'Help' }).click();
-  await expect(help).toBeVisible();
-  await help.getByRole('button', { name: 'Close' }).click();
-  await expect(help).toBeHidden();
-});
-
 test("the boxes' examples score as in the game", async ({ page }) => {
   await startGame(page, 1);
   const examples = [...UPPER_BOXES, ...LOWER_BOXES];
@@ -70,8 +60,9 @@ test('an example turn is played as it says, then gives the game back', async ({ 
   await expect(sixes).toHaveClass(/scored/);
   await expect(sixes).toContainText('24');
 
+  // Back to the help, then to the game
   await page.getByRole('button', { name: 'Done' }).click();
-  await expect(task).toHaveCount(0);
+  await page.getByRole('button', { name: 'Back' }).click();
   // The five threes on the table before it
   const yacht = page.locator('.cell').filter({ hasText: 'Yacht' });
   await expect(yacht.locator('.score.shown')).toHaveText('50');
@@ -89,7 +80,7 @@ for (const [screen, viewport] of Object.entries({
     test('fits the help', async ({ page }) => {
       await startGame(page, 1);
       await page.getByRole('button', { name: 'Help' }).click();
-      const help = page.locator('#help');
+      const help = page.getByRole('region', { name: 'Help' });
       const scroll = help.locator('.scroll');
       for (const tab of ['Rules', 'Boxes', 'Odds', 'Hints']) {
         await help.getByRole('button', { name: tab }).click();
@@ -104,7 +95,7 @@ for (const [screen, viewport] of Object.entries({
         );
         expect(new Set(left), tab).toEqual(new Set([0]));
       }
-      await expect(page.getByRole('button', { name: 'Close' })).toBeInViewport({ ratio: 1 });
+      await expect(page.getByRole('button', { name: 'Back' })).toBeInViewport({ ratio: 1 });
     });
   });
 }

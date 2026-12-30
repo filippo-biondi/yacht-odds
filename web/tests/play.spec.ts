@@ -258,7 +258,6 @@ test('the hints stay off once turned off', async ({ page }) => {
   await expect(page.getByText(/^Expect/)).toHaveCount(0);
 
   await page.reload();
-  await page.getByRole('button', { name: 'Start' }).click();
   await expect(page.getByRole('button', { name: 'Hints: No hints' })).toBeVisible();
 });
 

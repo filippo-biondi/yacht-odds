@@ -1,14 +1,13 @@
 <script lang="ts">
-  import type { Game } from './engine';
   import { savedGame } from './saved';
 
-  let { oncontinue }: { oncontinue: (game: Game) => void } = $props();
+  let { oncontinue }: { oncontinue: () => void } = $props();
 
   const last = savedGame();
 </script>
 
-<!-- The last game, to go on with it -->
-{#if last}
+<!-- The last game, to go on with it until it's over -->
+{#if last && !last.isOver()}
   {const totals = $derived(last.totals())}
   <section class="panel">
     <h2>Last game</h2>
@@ -19,7 +18,7 @@
         </li>
       {/each}
     </ul>
-    <button class="primary" onclick={() => oncontinue(last)}>Continue</button>
+    <button class="primary" onclick={oncontinue}>Continue</button>
   </section>
 {/if}
 

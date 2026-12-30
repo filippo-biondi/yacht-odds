@@ -1,8 +1,6 @@
 <script lang="ts">
   import ArrowUp from '@lucide/svelte/icons/arrow-up';
-  import CircleQuestionMark from '@lucide/svelte/icons/circle-question-mark';
   import Percent from '@lucide/svelte/icons/percent';
-  import X from '@lucide/svelte/icons/x';
   import Bar from './Bar.svelte';
   import Die from './Die.svelte';
   import HelpCard from './HelpCard.svelte';
@@ -16,9 +14,6 @@
   type Tab = keyof typeof TABS;
 
   let tab: Tab = $state('rules');
-
-  /** Whether the help is open, as it's empty until then. */
-  let open = $state(false);
 </script>
 
 {#snippet example({ name, text, dice, matter }: Example, points?: number)}
@@ -34,213 +29,159 @@
   </HelpCard>
 {/snippet}
 
-<button class="icon on" aria-label="Help" popovertarget="help">
-  <CircleQuestionMark size="1.4rem" />
-</button>
-
-<section
-  class="help"
-  id="help"
-  popover
-  aria-label="Help"
-  onbeforetoggle={({ newState }) => (open = newState === 'open')}
->
-  {#if open}
-    <header>
-      <h2>How to play</h2>
-      <button class="icon" aria-label="Close" popovertarget="help" popovertargetaction="hide">
-        <X size="1.4rem" />
+<section aria-label="Help">
+  <nav>
+    {#each Object.entries(TABS) as [value, name] (value)}
+      <button aria-pressed={tab === value} onclick={() => (tab = value as Tab)}>
+        {name}
       </button>
-    </header>
-    <nav>
-      {#each Object.entries(TABS) as [value, name] (value)}
-        <button aria-pressed={tab === value} onclick={() => (tab = value as Tab)}>
-          {name}
-        </button>
-      {/each}
-    </nav>
+    {/each}
+  </nav>
 
-    <!-- Anew for each tab, so from the top -->
-    {#key tab}
-      <div class="scroll">
-        <div class="page">
-          {#if tab === 'rules'}
-            <p>
-              You play with five dice and a card of 13 boxes. Each turn you roll the dice and fill
-              one box with points. When every box is full, the player with the most points wins.
-            </p>
-            <h3>Your turn</h3>
-            <ul class="three">
-              {#each TURN as step (step.name)}
-                {@render example(step)}
-              {/each}
-            </ul>
-            <button
-              class="primary play"
-              popovertarget="help"
-              popovertargetaction="hide"
-              onclick={onexample}
-            >
-              Play an example turn
-            </button>
-            <h3>If you roll another Yacht</h3>
-            <ul>
-              <HelpCard name="100 extra points">
-                If you scored 50 in the Yacht box, each new Yacht gives you 100 points more,
-                wherever it goes.
+  <!-- Anew for each tab, so from the top -->
+  {#key tab}
+    <div class="scroll">
+      <div class="page">
+        {#if tab === 'rules'}
+          <p>
+            You play with five dice and a card of 13 boxes. Each turn you roll the dice and fill one
+            box with points. When every box is full, the player with the most points wins.
+          </p>
+          <h3>Your turn</h3>
+          <ul class="three">
+            {#each TURN as step (step.name)}
+              {@render example(step)}
+            {/each}
+          </ul>
+          <button class="primary play" onclick={onexample}> Play an example turn </button>
+          <h3>If you roll another Yacht</h3>
+          <ul>
+            <HelpCard name="100 extra points">
+              If you scored 50 in the Yacht box, each new Yacht gives you 100 points more, wherever
+              it goes.
+            </HelpCard>
+            <HelpCard name="Where it goes">
+              When your Yacht box is already full, it goes in the first of these that is empty:
+              <ol>
+                <li>The box of its number: five fours go in Fours.</li>
+                <li>
+                  Any box on the right of the card: Three of a kind, Four of a kind, Full house,
+                  Small straight, Large straight or Chance. Full house gives 25 points, Small
+                  straight 30 and Large straight 40, as if you had rolled them.
+                </li>
+                <li>Any other box on the left, for 0 points.</li>
+              </ol>
+            </HelpCard>
+          </ul>
+        {:else if tab === 'boxes'}
+          <p>
+            This is your card. Each box asks for something different: in these examples, the raised
+            dice are the ones it asks for, and the number is the points you get.
+          </p>
+          <ul class="card">
+            {#each UPPER_BOXES as box (box.name)}
+              {@render example(box, box.points)}
+            {/each}
+            <HelpCard name="Bonus" points={35} dashed>
+              Extra, if the boxes above add up to 63 or more. That is three of each number: you see
+              if you are ahead or behind.
+            </HelpCard>
+            {#each LOWER_BOXES as box (box.name)}
+              {@render example(box, box.points)}
+            {/each}
+          </ul>
+        {:else if tab === 'odds'}
+          <p>
+            The odds are your chances of getting each empty box this turn. The app counts every way
+            the dice can fall.
+          </p>
+          <ul>
+            <HelpCard name="Show or hide them">
+              {#snippet shown()}<Percent size="1.4rem" />{/snippet}
+              Press this button, at the top of the screen.
+            </HelpCard>
+            <HelpCard name="Your chance">
+              {#snippet shown()}
+                <span class="odds">41%<Bar percent={41} tick={66} /></span>
+              {/snippet}
+              If you hold the dice you are holding now, you have a 41% chance of getting this box. The
+              white mark is the chance you would have by holding the best dice for it.
+            </HelpCard>
+            <HelpCard name="In Ones to Sixes">
+              {#snippet shown()}<span class="odds">3+ · 17%</span>{/snippet}
+              Your chance of getting at least three dice with that number. Three in each of these boxes
+              give you the 35 extra points.
+            </HelpCard>
+            <HelpCard name="Rare rolls">
+              {#snippet shown()}
+                <span class="lucky"><ArrowUp size="1em" />Lucky roll!</span>
+              {/snippet}
+              You see this when a roll is rare and changes your final score a lot. It says how many points
+              the roll won or lost you, on average, and how likely it was.
+            </HelpCard>
+          </ul>
+        {:else}
+          <p>
+            The app knows the best move for any dice: the one that gives the highest final score on
+            average. The button next to the odds lets you choose when to see it.
+          </p>
+          <ul class="three">
+            {#each HINTS as { value, Icon, name, help } (value)}
+              <HelpCard {name}>
+                {#snippet shown()}<Icon size="1.4rem" />{/snippet}
+                {help}
               </HelpCard>
-              <HelpCard name="Where it goes">
-                When your Yacht box is already full, it goes in the first of these that is empty:
-                <ol>
-                  <li>The box of its number: five fours go in Fours.</li>
-                  <li>
-                    Any box on the right of the card: Three of a kind, Four of a kind, Full house,
-                    Small straight, Large straight or Chance. Full house gives 25 points, Small
-                    straight 30 and Large straight 40, as if you had rolled them.
-                  </li>
-                  <li>Any other box on the left, for 0 points.</li>
-                </ol>
-              </HelpCard>
-            </ul>
-          {:else if tab === 'boxes'}
-            <p>
-              This is your card. Each box asks for something different: in these examples, the
-              raised dice are the ones it asks for, and the number is the points you get.
-            </p>
-            <ul class="card">
-              {#each UPPER_BOXES as box (box.name)}
-                {@render example(box, box.points)}
-              {/each}
-              <HelpCard name="Bonus" points={35} dashed>
-                Extra, if the boxes above add up to 63 or more. That is three of each number: you
-                see if you are ahead or behind.
-              </HelpCard>
-              {#each LOWER_BOXES as box (box.name)}
-                {@render example(box, box.points)}
-              {/each}
-            </ul>
-          {:else if tab === 'odds'}
-            <p>
-              The odds are your chances of getting each empty box this turn. The app counts every
-              way the dice can fall.
-            </p>
-            <ul>
-              <HelpCard name="Show or hide them">
-                {#snippet shown()}<Percent size="1.4rem" />{/snippet}
-                Press this button, at the top of the screen.
-              </HelpCard>
-              <HelpCard name="Your chance">
-                {#snippet shown()}
-                  <span class="odds">41%<Bar percent={41} tick={66} /></span>
-                {/snippet}
-                If you hold the dice you are holding now, you have a 41% chance of getting this box. The
-                white mark is the chance you would have by holding the best dice for it.
-              </HelpCard>
-              <HelpCard name="In Ones to Sixes">
-                {#snippet shown()}<span class="odds">3+ · 17%</span>{/snippet}
-                Your chance of getting at least three dice with that number. Three in each of these boxes
-                give you the 35 extra points.
-              </HelpCard>
-              <HelpCard name="Rare rolls">
-                {#snippet shown()}
-                  <span class="lucky"><ArrowUp size="1em" />Lucky roll!</span>
-                {/snippet}
-                You see this when a roll is rare and changes your final score a lot. It says how many
-                points the roll won or lost you, on average, and how likely it was.
-              </HelpCard>
-            </ul>
-          {:else}
-            <p>
-              The app knows the best move for any dice: the one that gives the highest final score
-              on average. The button next to the odds lets you choose when to see it.
-            </p>
-            <ul class="three">
-              {#each HINTS as { value, Icon, name, help } (value)}
-                <HelpCard {name}>
-                  {#snippet shown()}<Icon size="1.4rem" />{/snippet}
-                  {help}
-                </HelpCard>
-              {/each}
-            </ul>
-            <h3>What live hints show</h3>
-            <ul>
-              <HelpCard name="On the dice">
-                {#snippet shown()}
-                  <span class="tag">hold</span><span class="tag drop">drop</span>
-                {/snippet}
-                Hold this die for the next roll, or let it go and roll it again.
-              </HelpCard>
-              <HelpCard name="On the best box">
-                {#snippet shown()}<span class="tag">score</span>{/snippet}
-                Don't roll again: fill this box now. On a small screen it is a star.
-              </HelpCard>
-              <HelpCard name="On a box to aim for">
-                {#snippet shown()}<span class="tag aim">aim 39%</span>{/snippet}
-                If you follow the hints, you will fill this box 39% of the time this turn. On a small
-                screen you see only the number.
-              </HelpCard>
-              <HelpCard name="At the top">
-                {#snippet shown()}<span class="words">Expect 254.6</span>{/snippet}
-                The final score you will get on average, if you follow the hints from now on.
-              </HelpCard>
-              <HelpCard name="On the Bonus">
-                {#snippet shown()}<span class="odds">68%<Bar percent={68} /></span>{/snippet}
-                Your chance of getting the 35 extra points, if you follow the hints after this move.
-              </HelpCard>
-              <HelpCard name="Above the dice">
-                {#snippet shown()}<span class="words">Best: hold 6 6 · yours −4.5</span>{/snippet}
-                The best move with these dice. If you chose another one, you also see how many points
-                it would lose you, on average.
-              </HelpCard>
-            </ul>
-          {/if}
-        </div>
+            {/each}
+          </ul>
+          <h3>What live hints show</h3>
+          <ul>
+            <HelpCard name="On the dice">
+              {#snippet shown()}
+                <span class="tag">hold</span><span class="tag drop">drop</span>
+              {/snippet}
+              Hold this die for the next roll, or let it go and roll it again.
+            </HelpCard>
+            <HelpCard name="On the best box">
+              {#snippet shown()}<span class="tag">score</span>{/snippet}
+              Don't roll again: fill this box now. On a small screen it is a star.
+            </HelpCard>
+            <HelpCard name="On a box to aim for">
+              {#snippet shown()}<span class="tag aim">aim 39%</span>{/snippet}
+              If you follow the hints, you will fill this box 39% of the time this turn. On a small screen
+              you see only the number.
+            </HelpCard>
+            <HelpCard name="At the top">
+              {#snippet shown()}<span class="words">Expect 254.6</span>{/snippet}
+              The final score you will get on average, if you follow the hints from now on.
+            </HelpCard>
+            <HelpCard name="On the Bonus">
+              {#snippet shown()}<span class="odds">68%<Bar percent={68} /></span>{/snippet}
+              Your chance of getting the 35 extra points, if you follow the hints after this move.
+            </HelpCard>
+            <HelpCard name="Above the dice">
+              {#snippet shown()}<span class="words">Best: hold 6 6 · yours −4.5</span>{/snippet}
+              The best move with these dice. If you chose another one, you also see how many points it
+              would lose you, on average.
+            </HelpCard>
+          </ul>
+        {/if}
       </div>
-    {/key}
-  {/if}
+    </div>
+  {/key}
 </section>
 
 <style>
-  /* The whole screen, over the page, so as to leave none of it half covered */
-  .help {
+  section {
     --player: var(--gold);
-    width: 100%;
-    height: 100%;
-    padding: 0;
-    border: none;
-    background: var(--table);
-    color: var(--text);
-  }
-  .help:popover-open {
     display: grid;
-    grid-template-rows: auto auto minmax(0, 1fr);
-  }
-  header,
-  nav,
-  .page {
-    width: 100%;
-    max-width: 60rem;
-    margin: 0 auto;
-    padding: 0.7rem var(--gap);
-  }
-  header {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-  }
-  h2 {
-    margin: 0;
-    font-family: var(--display);
-    font-size: var(--text-title);
-    font-weight: 600;
-    color: var(--gold);
+    grid-template-rows: auto minmax(0, 1fr);
+    gap: 0.7rem;
   }
 
   nav {
     display: grid;
     grid-template-columns: repeat(4, 1fr);
     gap: var(--gap-small);
-    padding-top: 0;
   }
   nav button {
     padding: 0.55rem 0;
@@ -256,9 +197,6 @@
 
   .scroll {
     overflow-y: auto;
-  }
-  .page {
-    padding-top: 0;
   }
   .page > p {
     margin: 0.2rem 0 0.9rem;

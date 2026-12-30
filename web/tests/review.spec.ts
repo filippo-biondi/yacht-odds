@@ -91,7 +91,7 @@ for (const [screen, viewport] of Object.entries({
       await expect(rounds).toHaveCount(13);
       await expect(rounds.first()).not.toContainText('Chance · 11');
 
-      await page.getByRole('button', { name: 'Back to the game' }).click();
+      await page.getByRole('button', { name: 'Back' }).click();
       await expect(page.locator('.headline')).toBeVisible();
     });
   });
