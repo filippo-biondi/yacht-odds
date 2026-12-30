@@ -82,6 +82,22 @@ test('a box scored shows for a while before the next turn', async ({ page }) => 
   await expect(page.locator('button.die')).toHaveCount(0);
 });
 
+test("a bot's odds show as a person's, for the dice it holds", async ({ page }) => {
+  const pause = () => page.clock.runFor(700);
+  const odds = page.locator('.cell .figures');
+  await startGame(page, 2, 'Optimal bot');
+  await playTurn(page);
+  // Every box but Chance, and the bonus
+  await expect(odds).toHaveCount(13);
+  await expect(page.locator('.cell .bar')).toHaveCount(13);
+
+  await rigDice(page, 6, 6, 6, 6, 1);
+  await pause();
+  const holdingNone = await odds.allInnerTexts();
+  await pause();
+  expect(await odds.allInnerTexts()).not.toEqual(holdingNone);
+});
+
 test('a bot shows the box it picks before it scores it', async ({ page }) => {
   const selected = page.locator('.cell.selected');
   await startGame(page, 2);

@@ -70,15 +70,14 @@ export class Play {
   readonly winners: number[] = $derived.by(() =>
     this.isOver ? Array.from(this.#shown.game.winners()) : [],
   );
-  /** How likely each open box is this turn, holding the dice held: none on a bot's turn, or with no
-   * roll left. */
+  /** How likely each open box is this turn, holding the dice held: none with no roll left. */
   readonly odds: Partial<Record<Category, BoxOdds>> = $derived.by(() =>
-    this.isPersonsTurn && this.rollsLeft > 0 ? this.#shown.game.boxOdds([...this.held]) : {},
+    this.turnIsOn && this.rollsLeft > 0 ? this.#shown.game.boxOdds([...this.held]) : {},
   );
-  /** The person's odds of the upper bonus, holding the dice held: none on a bot's turn, or without
-   * live hints, as they tell what perfect play would do next. */
+  /** The odds of the upper bonus, holding the dice held: none without live hints, as they tell what
+   * perfect play would do next. */
   readonly bonusOdds: BonusOdds | null = $derived.by(() =>
-    this.settings.hints === 'live' && this.isPersonsTurn
+    this.settings.hints === 'live' && this.turnIsOn
       ? this.#shown.game.bonusOdds([...this.held], this.#values)
       : null,
   );
@@ -149,9 +148,14 @@ export class Play {
     return this.state.turn === 'start' ? 3 : this.state.turn.rolled.rollsLeft;
   }
 
-  /** Whether the player at the table moves now, rather than a bot, or nobody between two turns. */
+  /** Whether a player is at their turn, rather than nobody, between two turns or at the end. */
+  get turnIsOn(): boolean {
+    return !this.isOver && !this.scored;
+  }
+
+  /** Whether it's the turn of a person, rather than a bot's. */
   get isPersonsTurn(): boolean {
-    return !this.isOver && !this.scored && this.current.bot === null;
+    return this.turnIsOn && this.current.bot === null;
   }
 
   /** Whether a person may move now: on their turn, once the dice have landed. */
