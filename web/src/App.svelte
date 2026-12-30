@@ -2,6 +2,8 @@
   import ArrowLeft from '@lucide/svelte/icons/arrow-left';
   import CircleQuestionMark from '@lucide/svelte/icons/circle-question-mark';
   import Percent from '@lucide/svelte/icons/percent';
+  import Vibrate from '@lucide/svelte/icons/vibrate';
+  import VibrateOff from '@lucide/svelte/icons/vibrate-off';
   import { Game, load, newPlayer, type Bot } from './engine';
   import { newExample, stepOf } from './example';
   import GetTheApp from './GetTheApp.svelte';
@@ -15,6 +17,7 @@
   import { settings } from './settings.svelte';
   import Setup from './Setup.svelte';
   import Table from './Table.svelte';
+  import { canVibrate } from './vibration';
 
   const values = load();
 
@@ -89,6 +92,17 @@
         <Percent size="1.4rem" />
       </button>
       <HintsMenu />
+    {/if}
+    {#if navigation.shown === 'start' && canVibrate}
+      {const Icon = $derived(settings.vibration ? Vibrate : VibrateOff)}
+      <button
+        class={{ icon: true, on: settings.vibration }}
+        aria-label="Vibration"
+        aria-pressed={settings.vibration}
+        onclick={() => (settings.vibration = !settings.vibration)}
+      >
+        <Icon size="1.4rem" />
+      </button>
     {/if}
     {#if navigation.shown !== 'help' && navigation.shown !== 'example'}
       <button class="icon on" aria-label="Help" onclick={() => navigation.open('help')}>

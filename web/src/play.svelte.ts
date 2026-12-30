@@ -22,6 +22,7 @@ import type { Choice } from './advice';
 import { bannerFor, type Banner } from './banner';
 import { saveGame } from './saved';
 import { settings, type Settings } from './settings.svelte';
+import { vibrate } from './vibration';
 
 /** How long a bot pauses before each move, and between holding dice and rolling, so its turn can
  * be followed. */
@@ -33,13 +34,25 @@ const SCORED_PAUSE_MS = 1000;
 /** How long the dice roll before they land. */
 export const ROLL_MS = 650;
 
+/** When they first touch the table, as Die.svelte moves them. */
+const FALL_MS = 0.75 * ROLL_MS;
+
+/** How the phone vibrates: at a tap on a die or a box, as the dice land, at a Yacht, and at a
+ * score. */
+const TAP_MS = 15;
+const LANDING_MS = 30;
+const YACHT_MS = [40, 60, 40, 60, 90];
+const SCORE_MS = 40;
+
+/** What a table shows of the odds and the hints. */
+type Shown = Pick<Settings, 'hints' | 'odds'>;
+
 const NONE_HELD: Held = [false, false, false, false, false];
 
 export class Play {
   readonly #game: Game;
   readonly #values: Values;
-  /** What to show of the odds and the hints. */
-  readonly settings: Settings;
+  readonly settings: Shown;
 
   /** The game as it shows, which everything below follows: a roll changes it once the dice land.
    * Svelte can't see the engine's game change, so each change sets this anew. */
@@ -114,7 +127,7 @@ export class Play {
   );
 
   /** A game to play, by what the players chose to be shown unless told otherwise. */
-  constructor(game: Game, values: Values, shown: Settings = settings) {
+  constructor(game: Game, values: Values, shown: Shown = settings) {
     this.#game = game;
     this.#values = values;
     this.settings = shown;
@@ -169,6 +182,7 @@ export class Play {
     if (this.canMove && this.dice) {
       this.#lastChoice = null;
       this.held[die] = !this.held[die];
+      vibrate(TAP_MS);
     }
   }
 
@@ -177,7 +191,9 @@ export class Play {
     if (this.canMove) {
       this.selected = null;
       this.#lastChoice = this.#choice;
+      vibrate(prefersReducedMotion.current ? LANDING_MS : [0, FALL_MS, LANDING_MS]);
       await this.#roll();
+      if (this.dice?.every((face, _place, dice) => face === dice[0])) vibrate(YACHT_MS);
     }
   }
 
@@ -193,6 +209,7 @@ export class Play {
     if (this.canMove && this.choices[category] !== undefined) {
       this.#lastChoice = null;
       this.selected = this.selected === category ? null : category;
+      vibrate(TAP_MS);
     }
   }
 
@@ -200,6 +217,7 @@ export class Play {
   async score() {
     if (this.canMove && this.selected !== null) {
       this.#lastChoice = this.#choice;
+      vibrate(SCORE_MS);
       await this.#score(this.selected);
     }
   }
