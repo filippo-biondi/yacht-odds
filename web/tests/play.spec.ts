@@ -77,7 +77,7 @@ test('a box scored shows for a while before the next turn', async ({ page }) => 
   await expect(openBoxes(page)).toHaveCount(0);
 
   await page.clock.runFor(1000);
-  await expect(hint).toHaveText('Bot is playing…');
+  await expect(hint).toHaveText('Medium bot is playing…');
   await expect(page.locator('.plaque').last()).toHaveAttribute('aria-pressed', 'true');
   await expect(page.locator('button.die')).toHaveCount(0);
 });
@@ -120,7 +120,7 @@ test("looking at another player's card lets the box selected go", async ({ page 
   await openBoxes(page).first().click();
   await expect(mainButton(page)).toHaveAccessibleName(/^Score/);
 
-  await page.getByRole('button', { name: "Show Bot's card" }).click();
+  await page.getByRole('button', { name: "Show Medium bot's card" }).click();
   await expect(page.locator('.cell.selected')).toHaveCount(0);
   await expect(mainButton(page)).toHaveAccessibleName(/^Roll/);
 });
@@ -283,7 +283,7 @@ test('feedback tells how good each choice was, once made', async ({ page }) => {
   await mainButton(page).click();
   await expect(hint).toHaveText(/^(That was the best box|Better: )/);
   await page.clock.runFor(1000);
-  await expect(hint).toHaveText('Bot is playing…');
+  await expect(hint).toHaveText('Medium bot is playing…');
 });
 
 test("each open box shows its odds with the dice held, until there's no roll left", async ({

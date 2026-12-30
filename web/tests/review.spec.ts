@@ -87,7 +87,7 @@ for (const [screen, viewport] of Object.entries({
       await expect(rounds.nth(number - 1).locator('h2')).toBeInViewport();
       await expect(rounds.nth(number - 1)).toBeFocused();
 
-      await page.getByRole('button', { name: "Show Bot's card" }).click();
+      await page.getByRole('button', { name: "Show Medium bot's card" }).click();
       await expect(rounds).toHaveCount(13);
       await expect(rounds.first()).not.toContainText('Chance · 11');
 

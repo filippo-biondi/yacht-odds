@@ -29,7 +29,7 @@ export async function startGame(page: Page, players: number, bot = 'Medium bot')
   await page.clock.pauseAt(ROUND_MS);
 
   if (players === 1) {
-    await page.getByRole('button', { name: 'Remove Bot' }).click();
+    await page.getByRole('button', { name: 'Remove Medium bot' }).click();
   }
   // The form starts with two
   for (let place = 1; place < players; place++) {

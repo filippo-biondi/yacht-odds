@@ -24,10 +24,10 @@ test('a bot goes on with its turn after a reload', async ({ page }) => {
   const hint = page.locator('.hint');
   await startGame(page, 2);
   await playTurn(page);
-  await expect(hint).toHaveText('Bot is playing…');
+  await expect(hint).toHaveText('Medium bot is playing…');
 
   await page.reload();
-  await expect(hint).toHaveText('Bot is playing…');
+  await expect(hint).toHaveText('Medium bot is playing…');
   await playBots(page);
   await expect(hint).toHaveText('Roll to start your turn');
 });
@@ -52,7 +52,7 @@ test('a new game takes the place of the last at its first roll', async ({ page }
   await expect(players).toHaveCount(2);
 
   const startAlone = async () => {
-    await page.getByRole('button', { name: 'Remove Bot' }).click();
+    await page.getByRole('button', { name: 'Remove Medium bot' }).click();
     await page.getByRole('button', { name: 'Start' }).click();
   };
   await startAlone();
