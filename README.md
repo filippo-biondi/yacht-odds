@@ -122,7 +122,19 @@ npx playwright install chromium
 ## Plans
 
 - **History of games.** The browser keeps only the last game. Those before it should be
-  kept too, to go over them again later.
+  kept too, for each profile, to go over them again later.
+- **Playing on two devices.** The app stays on GitHub Pages, and players enter the
+  address of a server that one of them hosts, on a computer or a server of theirs. It's
+  a REST API in Rust, with the rules of `yacht-game`: it creates matches, lets players
+  join them, rolls the dice, and holds a request for news until there's some. How the
+  devices reach it is up to whoever hosts it.
+  - A page may call a server it doesn't know in advance, as long as the server allows any
+    origin (CORS). Chrome asks the player's permission for one on their network, and only
+    then allows plain HTTP: other browsers need HTTPS.
+  - The service worker must leave requests to other sites alone: passed on by it, they
+    fail even with that permission.
+  - Later, the server could announce itself on the local network as `yacht-odds.local`,
+    for the app to find it there.
 
 ## License
 
