@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ActionPanel from './ActionPanel.svelte';
   import { savedGame } from './saved';
 
   let { oncontinue }: { oncontinue: () => void } = $props();
@@ -9,8 +10,7 @@
 <!-- The last game, to go on with it until it's over -->
 {#if last && !last.isOver()}
   {const totals = $derived(last.totals())}
-  <section class="panel">
-    <h2>Last game</h2>
+  <ActionPanel title="Last game" action="Continue" onaction={oncontinue}>
     <ul>
       {#each last.state().players as player, place (place)}
         <li style="--player: var(--p{place})">
@@ -18,29 +18,10 @@
         </li>
       {/each}
     </ul>
-    <button class="primary" onclick={oncontinue}>Continue</button>
-  </section>
+  </ActionPanel>
 {/if}
 
 <style>
-  /* The button beside the title and the players */
-  section {
-    padding: var(--gap);
-    box-shadow: var(--shadow);
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    align-items: center;
-    gap: 0.4rem 1rem;
-  }
-  button {
-    grid-column: 2;
-    grid-row: 1 / span 2;
-  }
-  h2 {
-    margin: 0;
-    font-family: var(--display);
-    color: var(--gold);
-  }
   /* As many to a line as fit */
   ul {
     margin: 0;

@@ -4,6 +4,7 @@
   import Percent from '@lucide/svelte/icons/percent';
   import { Game, load, newPlayer, type Bot } from './engine';
   import { newExample, stepOf } from './example';
+  import GetTheApp from './GetTheApp.svelte';
   import Help from './Help.svelte';
   import HintsMenu from './HintsMenu.svelte';
   import LastGame from './LastGame.svelte';
@@ -113,6 +114,7 @@
         <div class="start">
           <LastGame oncontinue={() => navigation.open('game')} />
           <Setup onstart={start} />
+          <GetTheApp />
         </div>
       {/if}
     {:catch failure}
