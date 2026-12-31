@@ -4,6 +4,7 @@
 import { prefersReducedMotion } from 'svelte/motion';
 import {
   rollLuck,
+  values,
   type Advice,
   type BonusOdds,
   type BoxOdds,
@@ -15,8 +16,6 @@ import {
   type Held,
   type Player,
   type Totals,
-  type TurnReview,
-  type Values,
 } from './engine';
 import type { Choice } from './advice';
 import { bannerFor, type Banner } from './banner';
@@ -51,7 +50,6 @@ const NONE_HELD: Held = [false, false, false, false, false];
 
 export class Play {
   readonly #game: Game;
-  readonly #values: Values;
   readonly settings: Shown;
 
   /** The game as it shows, which everything below follows: a roll changes it once the dice land.
@@ -92,14 +90,14 @@ export class Play {
    * perfect play would do next. */
   readonly bonusOdds: BonusOdds | null = $derived.by(() =>
     this.settings.hints === 'live' && this.turnIsOn
-      ? this.#shown.game.bonusOdds([...this.held], this.#values)
+      ? this.#shown.game.bonusOdds([...this.held], values)
       : null,
   );
   /** Perfect play's advice for the person to move, holding the dice they hold: none on a bot's
    * turn, or with the hints off. */
   readonly #analysis: Advice | null = $derived.by(() =>
     this.settings.hints !== 'off' && this.isPersonsTurn
-      ? this.#shown.game.advice([...this.held], this.#values)
+      ? this.#shown.game.advice([...this.held], values)
       : null,
   );
   /** The advice to show before the person chooses. */
@@ -114,7 +112,7 @@ export class Play {
   /** That decision and the best one: none without dice on the table or advice to go by. */
   readonly #choice: Choice | null = $derived.by(() => {
     if (!this.#analysis || !this.dice || !this.#decision) return null;
-    const made = this.#shown.game.valued(this.#decision, this.#values);
+    const made = this.#shown.game.valued(this.#decision, values);
     return { dice: this.dice, made, best: this.#analysis.best };
   });
   /** The choice to weigh before the person makes it. */
@@ -127,9 +125,8 @@ export class Play {
   );
 
   /** A game to play, by what the players chose to be shown unless told otherwise. */
-  constructor(game: Game, values: Values, shown: Shown = settings) {
+  constructor(game: Game, shown: Shown = settings) {
     this.#game = game;
-    this.#values = values;
     this.settings = shown;
     this.#update();
   }
@@ -227,7 +224,7 @@ export class Play {
   async playBots() {
     while (!this.isOver && this.current.bot !== null) {
       await pause(BOT_PAUSE_MS);
-      const next = this.#game.botDecision(this.#values);
+      const next = this.#game.botDecision(values);
       if ('roll' in next) {
         if (this.dice) {
           this.held = next.roll.held;
@@ -240,16 +237,6 @@ export class Play {
         await this.#score(next.score.category);
       }
     }
-  }
-
-  /** The final score of perfect play, on average. */
-  get perfectAverage(): number {
-    return this.#values.expectedGame();
-  }
-
-  /** A player's turns so far gone over. */
-  review(player: number): TurnReview[] {
-    return this.#game.review(player, this.#values);
   }
 
   /** Saves the game in the browser, as it is after the last move that shows. */
@@ -276,7 +263,7 @@ export class Play {
     if (this.error || !this.dice) return null;
     const player = before.current;
     const { card } = before.players[player];
-    const luck = rollLuck(card, before.turn, [...this.held], this.dice, this.#values);
+    const luck = rollLuck(card, before.turn, [...this.held], this.dice, values);
     const banner = bannerFor(luck);
     return banner && { ...banner, player };
   }

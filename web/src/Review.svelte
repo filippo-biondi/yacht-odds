@@ -4,20 +4,25 @@
   import { feedbackOn, isBest, luckInWords, signed } from './advice';
   import { BOX_NAMES } from './boxes';
   import Die from './Die.svelte';
-  import type { Luck } from './engine';
-  import type { Play } from './play.svelte';
+  import { values, type Game, type Luck } from './engine';
   import { keyMoments, splitScore } from './review';
   import Scoreboard from './Scoreboard.svelte';
 
-  let { play }: { play: Play } = $props();
+  let { game }: { game: Game } = $props();
 
   /** The points of luck that make a roll or a turn stand out. */
   const NOTABLE = 5;
 
-  const { scores } = $derived(play.state.players[play.shown].card);
-  const total = $derived(play.totals[play.shown].total);
-  const rounds = $derived(play.review(play.shown));
-  const split = $derived(splitScore(total, play.perfectAverage, rounds));
+  const { players } = $derived(game.state());
+  const totals = $derived(game.totals());
+
+  /** Whose game is gone over, by their place. */
+  let shown = $state(0);
+
+  const { scores } = $derived(players[shown].card);
+  const { total } = $derived(totals[shown]);
+  const rounds = $derived(game.review(shown, values));
+  const split = $derived(splitScore(total, values.expectedGame(), rounds));
 
   /** Each round on the page, to scroll to. */
   const panels: HTMLElement[] = $state([]);
@@ -43,10 +48,10 @@
   </div>
 {/snippet}
 
-<div class="review" style="--player: var(--p{play.shown})">
-  <Scoreboard {play} />
+<div class="review" style="--player: var(--p{shown})">
+  <Scoreboard {players} {totals} {shown} onpick={(place) => (shown = place)} />
   <!-- Anew for each player, so from the top -->
-  {#key play.shown}
+  {#key shown}
     <div class="scroll">
       <div class="summary">
         <section class="panel">

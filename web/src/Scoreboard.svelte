@@ -1,7 +1,21 @@
 <script lang="ts">
-  import type { Play } from './play.svelte';
+  import type { Player, Totals } from './engine';
 
-  let { play }: { play: Play } = $props();
+  let {
+    players,
+    totals,
+    playing,
+    shown,
+    onpick,
+  }: {
+    players: Player[];
+    totals: Totals[];
+    /** Who is playing, by their place: none once the game is over. */
+    playing?: number;
+    /** Whose card is shown, by their place. */
+    shown: number;
+    onpick: (place: number) => void;
+  } = $props();
 
   /** The narrowest a player's plaque reads well, with the gap to the next: 5.5rem and a bit. */
   const PLAQUE_PX = 96;
@@ -11,25 +25,20 @@
   /** The width the scoreboard has, measured by the browser. */
   let width = $state(0);
 
-  const count = $derived(play.state.players.length);
+  const count = $derived(players.length);
   const allFit = $derived(count <= SLOTS || count * PLAQUE_PX <= width);
   const slots = $derived(allFit ? count : SLOTS);
 
   /** The first player in the slots: the one whose card is shown sits in the middle, except at
    * either end of the table, where the slots stop. */
   const first = $derived.by(() => {
-    const centered = play.shown - Math.floor(slots / 2);
+    const centered = shown - Math.floor(slots / 2);
     const last = count - slots;
     if (centered < 0) return 0;
     if (centered > last) return last;
     return centered;
   });
-  const places = $derived(play.state.players.map((_, place) => place).slice(first, first + slots));
-
-  /** Shows a player's card, or whoever is playing when their card is shown already. */
-  function pick(place: number) {
-    play.show(play.shown === place ? null : place);
-  }
+  const places = $derived(players.map((_, place) => place).slice(first, first + slots));
 </script>
 
 <div class="scoreboard" bind:clientWidth={width}>
@@ -37,8 +46,8 @@
     <button
       class="step"
       aria-label="Show the player before"
-      disabled={play.shown === 0}
-      onclick={() => pick(play.shown - 1)}
+      disabled={shown === 0}
+      onclick={() => onpick(shown - 1)}
     >
       ‹
     </button>
@@ -49,26 +58,23 @@
         <button
           class={{
             plaque: true,
-            current: place === play.state.current && !play.isOver,
-            shown: place === play.shown,
-            winner: play.winners.includes(place),
+            current: place === playing,
+            shown: place === shown,
           }}
-          aria-pressed={place === play.shown}
-          aria-label="Show {play.state.players[place].name}'s card"
-          onclick={() => pick(place)}
+          aria-pressed={place === shown}
+          aria-label="Show {players[place].name}'s card"
+          onclick={() => onpick(place)}
         >
           <span class="plaque-inside">
-            <span class="name">{play.state.players[place].name}</span>
+            <span class="name">{players[place].name}</span>
             <span class="note">
-              {#if play.winners.includes(place)}
-                wins
-              {:else if play.state.players[place].bot}
-                {play.state.players[place].bot} bot
-              {:else if place === play.state.current && !play.isOver}
+              {#if players[place].bot}
+                {players[place].bot} bot
+              {:else if place === playing}
                 playing
               {/if}
             </span>
-            <span class="total numbers">{play.totals[place].total}</span>
+            <span class="total numbers">{totals[place].total}</span>
           </span>
         </button>
       </li>
@@ -78,8 +84,8 @@
     <button
       class="step"
       aria-label="Show the player after"
-      disabled={play.shown === count - 1}
-      onclick={() => pick(play.shown + 1)}
+      disabled={shown === count - 1}
+      onclick={() => onpick(shown + 1)}
     >
       ›
     </button>
@@ -165,10 +171,6 @@
     min-height: 1.2em;
     font-size: var(--text-tiny);
     color: var(--muted);
-  }
-  .winner .note {
-    color: var(--player);
-    font-weight: 700;
   }
   .total {
     grid-row: 1 / 3;

@@ -61,7 +61,13 @@
         <p class="task">{step.task}</p>
       </div>
     {:else}
-      <Scoreboard {play} />
+      <Scoreboard
+        players={play.state.players}
+        totals={play.totals}
+        playing={play.isOver ? undefined : play.state.current}
+        shown={play.shown}
+        onpick={(place) => play.show(place === play.shown ? null : place)}
+      />
       <LuckBanner {play} />
     {/if}
   </div>

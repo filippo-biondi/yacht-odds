@@ -1,6 +1,6 @@
 // A turn to play as an example: each step explains the table and says what to do next.
 
-import { Game, newPlayer, type Face, type Values } from './engine';
+import { Game, newPlayer, type Face } from './engine';
 import { Play } from './play.svelte';
 
 /** What the dice rolled show, one after another: 6 2 6 3 1, then 5 6 2, then 4 6. */
@@ -69,9 +69,9 @@ const STEPS = {
 } satisfies Record<string, Step>;
 
 /** A game to play the example in, on a table that shows the odds, as it explains them. */
-export function newExample(values: Values): Play {
+export function newExample(): Play {
   const game = Game.withFaces([newPlayer('You')], FACES);
-  return new Play(game, values, { hints: 'off', odds: true });
+  return new Play(game, { hints: 'off', odds: true });
 }
 
 /** The step an example is at, by what's on its table. */

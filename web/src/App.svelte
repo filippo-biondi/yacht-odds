@@ -19,7 +19,7 @@
   import Table from './Table.svelte';
   import { canVibrate } from './vibration';
 
-  const values = load();
+  const loading = load();
 
   /** The titles of the screens opened over the start and the table. */
   const TITLES: Partial<Record<Screen, string>> = {
@@ -31,16 +31,16 @@
   /** The game on the table: none at the start. */
   let play: Play | undefined = $state();
 
-  async function start(entries: { name: string; bot: Bot | null }[]) {
+  function start(entries: { name: string; bot: Bot | null }[]) {
     const players = entries.map((entry) => newPlayer(entry.name, entry.bot));
-    await put(new Game(players));
+    put(new Game(players));
     navigation.open('game');
   }
 
   /** Puts the last game back on the table. */
   async function resume() {
-    await values;
-    // Left while the values loaded
+    await loading;
+    // Left while it loaded
     if (navigation.shown === 'start') return;
     const game = savedGame();
     if (game) {
@@ -51,8 +51,8 @@
   }
 
   /** Puts a game on the table, new or saved. */
-  async function put(game: Game) {
-    play = new Play(game, await values);
+  function put(game: Game) {
+    play = new Play(game);
     // It may be a bot's turn
     play.playBots();
   }
@@ -61,7 +61,7 @@
   // browser's Back or Forward, or by a reload
   $effect(() => {
     if (navigation.shown === 'start') play = undefined;
-    if ((navigation.shown === 'game' || navigation.shown === 'review') && !play) resume();
+    if (navigation.shown === 'game' && !play) resume();
   });
 
   // Saves the game after each move: Svelte runs this again when the game that shows changes
@@ -112,16 +112,21 @@
   </header>
 
   <main>
-    {#await values}
+    {#await loading}
       <p class="loading">Loading perfect play…</p>
-    {:then values}
+    {:then}
       {#if navigation.shown === 'help'}
         <Help onexample={() => navigation.open('example')} />
       {:else if navigation.shown === 'example'}
-        {const example = $derived(newExample(values))}
+        {const example = $derived(newExample())}
         <Table play={example} step={stepOf(example)} onend={() => navigation.back()} />
-      {:else if navigation.shown === 'review' && play}
-        <Review {play} />
+      {:else if navigation.shown === 'review'}
+        {const last = $derived(savedGame())}
+        {#if last}
+          <Review game={last} />
+        {:else}
+          <p class="loading">There's no game to go over.</p>
+        {/if}
       {:else if navigation.shown === 'game' && play}
         <Table {play} onnew={() => navigation.back()} onreview={() => navigation.open('review')} />
       {:else if navigation.shown === 'start'}
